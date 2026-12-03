@@ -1,7 +1,7 @@
 // All the state and behaviour of the invoice desk, kept apart from the layout
 // so different front-end designs can share it.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { seed, poolInvoice, now, r2, SRC, setPurchaseOrders } from './data.js';
+import { seed, poolInvoice, now, r2, SRC, SAMPLE_FILES } from './data.js';
 import { evaluateAll, canonicalSupplier } from './rules.js';
 
 const normPo = s => {
@@ -9,7 +9,7 @@ const normPo = s => {
   return m ? 'PO-' + m[1] : null;
 };
 
-// Turn the server's extraction JSON into an invoice record.
+// Turn the AI's extraction JSON into an invoice record.
 function fromExtraction(inv, d) {
   const lines = (d.lines || []).map(l => ({ sku: l.product_code || '', desc: l.description, qty: Number(l.quantity) || 0, price: Number(l.unit_price) || 0 }));
   const c = d.confidence || {};
@@ -31,25 +31,6 @@ function manualInvoice(inv, m) {
   return { ...inv, ...m, pending: false, error: undefined, manual: true, conf: { ...FULL } };
 }
 
-const STATUS = { approved: 'posted', review: 'review', manual: 'approved_manual', fixed: 'fixed', rejected: 'rejected' };
-
-function whenLabel(iso) {
-  const d = new Date(iso), t = new Date();
-  const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  return d.toDateString() === t.toDateString() ? hm : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + hm;
-}
-
-// A row from the inv_invoices table, back into an invoice record.
-function fromRow(row) {
-  const base = {
-    id: 'db-' + row.id, dbId: row.id, storagePath: row.storage_path, source: 'upload', file: row.file_name,
-    fileUrl: row.file_url, mime: row.mime_type, received: whenLabel(row.created_at), restored: true,
-  };
-  if (row.manual_entry) return manualInvoice(base, row.manual_entry);
-  if (row.extraction) return fromExtraction(base, row.extraction);
-  return { ...base, pending: false, supplier: 'Unread document', invNo: '—', date: '—', po: null, lines: [], net: 0, vat: 0, vatRate: 0, total: 0, conf: {}, error: row.read_error || 'Not read' };
-}
-
 export function useDesk() {
   const [invs, setInvs] = useState(seed);
   const [stage, setStage] = useState(() => Object.fromEntries(seed().map(i => [i.id, 'inbox'])));
@@ -60,83 +41,31 @@ export function useDesk() {
   const [sel, setSel] = useState('i1');
   const [log, setLog] = useState([{ t: now(), m: '8 invoices waiting: 4 from the accounts mailbox, 3 scanned from post, 1 from a supplier portal.' }]);
   const [n, setN] = useState(1);
-  const [ai, setAi] = useState({ checked: false, openai: false, model: '', supabase: false });
-  const [poVersion, setPoVersion] = useState(0);
+  const [uploadOpen, setUploadOpen] = useState(false); // the 'how AI reading works' dialog
   const [manualOpen, setManualOpen] = useState(null); // id of the invoice whose hand-entry form is open
   const inflight = useRef({});
-  const saved = useRef({}); // last outcome written to the database, per invoice
+  const attempts = useRef({}); // simulated reading attempts, per invoice
 
   const L = m => setLog(l => [{ t: now(), m }, ...l].slice(0, 80));
-  const R = useMemo(() => evaluateAll(invs, stage, edits, dec, settings), [invs, stage, edits, dec, settings, poVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const R = useMemo(() => evaluateAll(invs, stage, edits, dec, settings), [invs, stage, edits, dec, settings]);
 
-  // On start: check the server, then load POs and saved uploads from Supabase if it is connected.
-  useEffect(() => {
-    (async () => {
-      let h;
-      try { h = await (await fetch('/api/health')).json(); } catch { setAi({ checked: true, openai: false, model: '', offline: true }); return; }
-      setAi({ checked: true, ...h });
-      if (!h.supabase) return;
-      try {
-        const p = await (await fetch('/api/pos')).json();
-        if (p.pos) { setPurchaseOrders(p.pos, p.deliv); setPoVersion(v => v + 1); L(`Loaded ${Object.keys(p.pos).length} purchase orders and their deliveries from Supabase.`); }
-        const { invoices = [] } = await (await fetch('/api/invoices')).json();
-        if (invoices.length) {
-          const rows = invoices.map(r => ({ row: r, inv: fromRow(r) }));
-          setInvs(v => [...v, ...rows.map(x => x.inv)]);
-          setStage(s => ({ ...s, ...Object.fromEntries(rows.map(x => [x.inv.id, 'done'])) }));
-          setEdits(e => ({ ...e, ...Object.fromEntries(rows.filter(x => x.row.corrections && Object.keys(x.row.corrections).length).map(x => [x.inv.id, x.row.corrections])) }));
-          setDec(d => ({ ...d, ...Object.fromEntries(rows.filter(x => x.row.decision).map(x => [x.inv.id, { a: x.row.decision }])) }));
-          rows.forEach(x => { saved.current[x.inv.id] = 'restored:' + x.row.status + ':' + (x.row.decision || ''); });
-          L(`Restored ${invoices.length} uploaded invoice${invoices.length > 1 ? 's' : ''} from Supabase.`);
-        }
-      } catch (err) { L(`Could not load from Supabase: ${err.message}`); }
-    })();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Write each stored invoice's outcome (rules result, reviewer decision, corrections) back to the database.
-  useEffect(() => {
-    for (const inv of invs) {
-      if (!inv.dbId || stage[inv.id] !== 'done') continue;
-      const r = R[inv.id], status = STATUS[r.final], decision = dec[inv.id]?.a || null, corrections = edits[inv.id] || {};
-      const manual = inv.manual ? { supplier: inv.supplier, invNo: inv.invNo, date: inv.date, po: inv.po, vatRate: inv.vatRate, net: inv.net, vat: inv.vat, total: inv.total, lines: inv.lines } : undefined;
-      const sig = JSON.stringify([status, decision, corrections, manual || null]);
-      // Just loaded from the database with the same outcome: nothing to write.
-      if (saved.current[inv.id] === `restored:${status}:${decision || ''}`) { saved.current[inv.id] = sig; continue; }
-      if (saved.current[inv.id] === sig) continue;
-      saved.current[inv.id] = sig;
-      fetch('/api/invoices/' + inv.dbId, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, problems: r.problems, decision, corrections, manual, message: `Status ${status}${r.problems.length ? ': ' + r.problems.join(', ') : ''}${decision ? ` (reviewer: ${decision})` : ''}` }),
-      }).catch(() => {});
-    }
-  }, [invs, stage, R, dec, edits]);
-
-  async function extract(inv) {
-    L(`${inv.file}: sending to ${ai.model || 'OpenAI'} to read…`);
-    try {
-      let res;
-      if (inv.dbId) {
-        res = await fetch(`/api/invoices/${inv.dbId}/retry`, { method: 'POST' });
+  // Simulated AI reading. In a live build this is where the file would be sent to a
+  // vision model (see README); here the expected JSON is already written in data.js.
+  function extract(inv) {
+    const sample = SAMPLE_FILES.find(x => x.key === inv.sampleKey);
+    const tries = (attempts.current[inv.id] = (attempts.current[inv.id] || 0) + 1);
+    L(`${inv.file}: reading (simulated AI)…`);
+    setTimeout(() => {
+      if (sample.failFirst && tries === 1) {
+        setInvs(v => v.map(x => (x.id === inv.id ? { ...x, pending: false, supplier: 'Unread document', error: sample.failFirst, conf: {} } : x)));
+        L(`${inv.file}: could not be read (${sample.failFirst}).`);
       } else {
-        const fd = new FormData();
-        fd.append('file', inv.blob, inv.file);
-        res = await fetch('/api/extract', { method: 'POST', body: fd });
+        const next = { ...fromExtraction(inv, sample.reading), error: undefined };
+        setInvs(v => v.map(x => (x.id === inv.id ? next : x)));
+        L(`${inv.file}: read as ${next.supplier} ${next.invNo}, ${next.lines.length} lines, total £${next.total.toFixed(2)}.`);
       }
-      const j = await res.json().catch(() => ({}));
-      if (j.record) {
-        inv = { ...inv, dbId: j.record.id, storagePath: j.record.storage_path };
-        setInvs(v => v.map(x => (x.id === inv.id ? { ...x, dbId: j.record.id, storagePath: j.record.storage_path } : x)));
-        L(`${inv.file}: saved to Supabase Storage.`);
-      }
-      if (!res.ok) throw new Error(j.error || `Server returned ${res.status}`);
-      const next = { ...fromExtraction(inv, j.invoice), error: undefined };
-      setInvs(v => v.map(x => (x.id === inv.id ? next : x)));
-      L(`${inv.file}: read as ${next.supplier} ${next.invNo}, ${next.lines.length} lines, total £${next.total.toFixed(2)}.`);
-    } catch (err) {
-      setInvs(v => v.map(x => (x.id === inv.id ? { ...x, pending: false, supplier: 'Unread document', error: err.message, conf: {} } : x)));
-      L(`${inv.file}: could not be read (${err.message}).`);
-    }
-    setStage(s => ({ ...s, [inv.id]: 'matching' }));
+      setStage(s => ({ ...s, [inv.id]: 'matching' }));
+    }, 1600);
   }
 
   // The processing loop: inbox -> reading -> matching -> done, one invoice at a time.
@@ -178,30 +107,28 @@ export function useDesk() {
     L(`New invoice arrived: ${inv.file} (${SRC[inv.source]}).`);
   };
 
-  const upload = files => {
-    const list = [...files].filter(f => /pdf|image\//.test(f.type) || /\.(pdf|png|jpe?g|webp)$/i.test(f.name));
-    if (!list.length) { L('Only PDFs and images (PNG, JPG, WEBP) can be read.'); return; }
-    const made = list.map((f, i) => ({
-      id: 'u' + Date.now() + i, source: 'upload', file: f.name, blob: f, fileUrl: URL.createObjectURL(f),
-      mime: f.type || (/\.pdf$/i.test(f.name) ? 'application/pdf' : 'image/*'),
+  // "Upload" one of the sample documents in public/samples.
+  const uploadSample = key => {
+    const sample = SAMPLE_FILES.find(x => x.key === key);
+    const id = 'u' + Date.now();
+    const inv = {
+      id, sampleKey: key, source: 'upload', file: sample.file, fileUrl: `${import.meta.env.BASE_URL}samples/${sample.file}`, mime: sample.mime,
       received: now(), pending: true, supplier: 'Waiting to be read', invNo: '—', date: '—', po: null,
       lines: [], net: 0, vat: 0, vatRate: 0, total: 0, conf: {},
-    }));
-    setInvs(v => [...v, ...made]);
-    setStage(x => ({ ...x, ...Object.fromEntries(made.map(m => [m.id, 'inbox'])) }));
-    setSel(made[0].id);
-    made.forEach(m => L(`Uploaded ${m.file}.`));
+    };
+    setInvs(v => [...v, inv]);
+    setStage(x => ({ ...x, [id]: 'inbox' }));
+    setSel(id);
+    setUploadOpen(false);
+    L(`Uploaded ${sample.file} (demo file).`);
     setMode(md => md || 'uploads');
   };
 
-  // Reset the demo invoices; uploads saved in the database stay.
   const reset = () => {
-    const sd = seed(), keep = invs.filter(i => i.dbId && stage[i.id] === 'done');
-    const ids = new Set(keep.map(i => i.id)), only = o => Object.fromEntries(Object.entries(o).filter(([k]) => ids.has(k)));
-    setInvs([...sd, ...keep]); setStage(Object.fromEntries([...sd.map(i => [i.id, 'inbox']), ...keep.map(i => [i.id, 'done'])]));
-    setEdits(only(edits)); setDec(only(dec));
-    setMode(false); setSel('i1'); setN(1); inflight.current = {};
-    setLog([{ t: now(), m: 'Simulator reset.' }]);
+    const sd = seed();
+    setInvs(sd); setStage(Object.fromEntries(sd.map(i => [i.id, 'inbox']))); setEdits({}); setDec({});
+    setMode(false); setSel('i1'); setN(1); inflight.current = {}; attempts.current = {}; setManualOpen(null);
+    setLog([{ t: now(), m: 'Demo reset.' }]);
   };
 
   const decide = (id, a, msg) => { setDec(d => ({ ...d, [id]: { a } })); L(msg); };
@@ -214,7 +141,7 @@ export function useDesk() {
   // Fallback 1: send the document to the AI again (e.g. after a timeout).
   const retry = id => {
     const inv = invs.find(i => i.id === id);
-    if (!inv || (!inv.blob && !inv.dbId)) { L('The original file is not available to read again.'); return; }
+    if (!inv?.sampleKey) { L('The original file is not available to read again.'); return; }
     inflight.current[id] = false;
     setInvs(v => v.map(x => (x.id === id ? { ...x, pending: true, error: undefined, supplier: 'Reading again', conf: {} } : x)));
     setStage(s => ({ ...s, [id]: 'reading' }));
@@ -247,8 +174,8 @@ export function useDesk() {
     })].join('\n');
 
   return {
-    invs, stage, R, edits, settings, setSettings, mode, setMode, sel, setSel, log, ai,
-    arrive, upload, reset, decide, undo, edit, retry, enterManually, manualOpen, setManualOpen,
+    invs, stage, R, edits, settings, setSettings, mode, setMode, sel, setSel, log,
+    arrive, uploadSample, uploadOpen, setUploadOpen, reset, decide, undo, edit, retry, enterManually, manualOpen, setManualOpen,
     stats: { done, straight, waiting, posted, hasInbox }, csv,
   };
 }

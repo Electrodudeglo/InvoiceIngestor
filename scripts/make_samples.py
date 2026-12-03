@@ -13,7 +13,7 @@ from PIL import Image, ImageFilter
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "samples")
+OUT = os.path.join(os.path.dirname(__file__), "..", "public", "samples")
 
 SAMPLES = [
     dict(file="greenleaf-GL-4502.pdf", supplier="Greenleaf Nurseries", addr="Teme Lane, Tenbury Wells, WR15 8AA",

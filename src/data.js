@@ -57,17 +57,6 @@ DELIV['PO-10237']['COF-HOUSE-1KG'] = 16;
 
 export const SUPPLIERS = [...new Set(Object.values(POS).map(p => p.supplier))];
 
-// Swap in the purchase orders and deliveries loaded from the database.
-// The objects are updated in place so every module that imported them sees the new data.
-export function setPurchaseOrders(pos, deliv) {
-  for (const k of Object.keys(POS)) delete POS[k];
-  for (const k of Object.keys(DELIV)) delete DELIV[k];
-  Object.assign(POS, pos);
-  Object.assign(DELIV, deliv);
-  SUPPLIERS.length = 0;
-  SUPPLIERS.push(...new Set(Object.values(POS).map(p => p.supplier)));
-}
-
 export const ADDR = {
   'Greenleaf Nurseries': 'Teme Lane, Tenbury Wells',
   'Ashby Compost & Bark': 'Unit 7, Ashby Trading Estate',
@@ -120,3 +109,38 @@ export function poolInvoice(n) {
   const { pre, ...rest } = t;
   return mk({ id: 'n' + n, file: invNo + '.pdf', invNo, date: '3 Dec 2026', received: now(), lines: poLines(t.po), ...rest });
 }
+
+// ---- Demo "uploads" ----------------------------------------------------------
+// The files in public/samples, with the JSON an AI vision model would return for each.
+// In this demo no AI is called: the result is pre-written and shown after a short delay.
+const conf = (o = {}) => ({ supplier: .99, invoice_number: .98, invoice_date: .97, po_number: .97, net: .98, vat: .97, total: .98, ...o });
+export const SAMPLE_FILES = [
+  {
+    key: 'greenleaf', file: 'greenleaf-GL-4502.pdf', mime: 'application/pdf', kind: 'Email PDF', expect: 'Clean: goes straight through',
+    reading: { supplier_name: 'Greenleaf Nurseries', invoice_number: 'GL-4502', invoice_date: '1 Dec 2026', po_number: 'PO-10240', currency: 'GBP', vat_rate: 20, net: 417.50, vat: 83.50, total: 501.00, confidence: conf(),
+      lines: [{ description: 'Lavender Hidcote 2L', product_code: 'PLT-LAV-2L', quantity: 80, unit_price: 3.40 }, { description: 'Hebe Pink Paradise 3L', product_code: 'PLT-HEB-3L', quantity: 30, unit_price: 4.85 }] },
+  },
+  {
+    key: 'severn', file: 'severn-dairy-SVD-21007.pdf', mime: 'application/pdf', kind: 'Email PDF', expect: 'Clean, zero-rated VAT',
+    reading: { supplier_name: 'Severn Valley Dairy', invoice_number: 'SVD-21007', invoice_date: '2 Dec 2026', po_number: 'PO-10241', currency: 'GBP', vat_rate: 0, net: 140.50, vat: 0, total: 140.50, confidence: conf(),
+      lines: [{ description: 'Whole milk 4L', product_code: 'MILK-WH-4L', quantity: 30, unit_price: 3.15 }, { description: 'Double cream 1L', product_code: 'CREAM-DBL-1L', quantity: 10, unit_price: 4.60 }] },
+  },
+  {
+    key: 'marlow', file: 'marlow-MGT-1017.pdf', mime: 'application/pdf', kind: 'Email PDF', expect: 'Exception: trowel price above the PO',
+    reading: { supplier_name: 'Marlow Garden Tools Ltd', invoice_number: 'MGT-1017', invoice_date: '2 Dec 2026', po_number: 'PO-10243', currency: 'GBP', vat_rate: 20, net: 450.00, vat: 90.00, total: 540.00, confidence: conf(),
+      lines: [{ description: 'Stainless border spade', product_code: 'SPADE-SS', quantity: 10, unit_price: 18.60 }, { description: 'Ergonomic trowel', product_code: 'TROW-ERG', quantity: 20, unit_price: 13.20 }] },
+  },
+  {
+    key: 'ashby', file: 'ashby-scan-AB-11990.jpg', mime: 'image/jpeg', kind: 'Scanned post', expect: 'Scanned page, clean',
+    reading: { supplier_name: 'Ashby Compost & Bark', invoice_number: 'AB/11990', invoice_date: '30 Nov 2026', po_number: 'PO-10242', currency: 'GBP', vat_rate: 20, net: 633.00, vat: 126.60, total: 759.60,
+      confidence: conf({ invoice_number: .93, invoice_date: .92, net: .94, vat: .91, total: .95 }),
+      lines: [{ description: 'Multi-purpose compost 50L', product_code: 'COMP-MP-50', quantity: 150, unit_price: 3.10 }, { description: 'Bark chippings 60L', product_code: 'BARK-60', quantity: 40, unit_price: 4.20 }] },
+  },
+  {
+    key: 'hollins', file: 'hollins-scan-HCR-602.jpg', mime: 'image/jpeg', kind: 'Scanned post', expect: 'Reading fails first time: shows the retry and hand-entry fallback',
+    failFirst: 'The model timed out reading this scan (simulated)',
+    reading: { supplier_name: 'Hollins Coffee Roasters', invoice_number: 'HCR-602', invoice_date: '1 Dec 2026', po_number: 'PO-10244', currency: 'GBP', vat_rate: 0, net: 234.80, vat: 0, total: 234.80,
+      confidence: conf({ invoice_number: .9, total: .91 }),
+      lines: [{ description: 'House blend beans 1kg', product_code: 'COF-HOUSE-1KG', quantity: 12, unit_price: 14.50 }, { description: 'Decaf beans 1kg', product_code: 'COF-DECAF-1KG', quantity: 4, unit_price: 15.20 }] },
+  },
+];

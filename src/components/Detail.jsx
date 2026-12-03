@@ -16,7 +16,7 @@ export default function Detail({ desk }) {
     <div className="detail">
       <div>
         <h2>{inv.file}</h2>
-        <p className="muted">{SRC[inv.source]} · received {inv.received}{inv.storagePath ? <><br />Stored in Supabase: <code>invoices/{inv.storagePath}</code></> : null}</p>
+        <p className="muted">{SRC[inv.source]} · received {inv.received}</p>
         <Paper inv={inv} stage={st} hover={hover} />
       </div>
       {manualOpen === inv.id ? (
@@ -25,13 +25,13 @@ export default function Detail({ desk }) {
       <div>
         {inv.manual && st === 'done' && <div className="verdict plain">Typed in by hand by a reviewer, then checked like any other invoice.</div>}
         {st === 'inbox' && <div className="verdict plain">Waiting in the inbox. Press "Process inbox" to watch it go through.</div>}
-        {st === 'reading' && <div className="verdict c-warn pulse">{inv.source === 'upload' ? `Sending the document to ${desk.ai.model || 'OpenAI'} and reading it into fields…` : 'Reading the document into fields…'}</div>}
+        {st === 'reading' && <div className="verdict c-warn pulse">{inv.source === 'upload' ? 'Reading the document into fields (simulated AI)…' : 'Reading the document into fields…'}</div>}
 
         {st === 'done' && inv.error && (
           <div className="verdict c-bad">
             The AI could not read this document: {inv.error}
             <div className="actions">
-              {(inv.blob || inv.dbId) && <button className="okb" onClick={() => retry(inv.id)}>Try reading again</button>}
+              {inv.sampleKey && <button className="okb" onClick={() => retry(inv.id)}>Try reading again</button>}
               <button className="okb" onClick={() => setManualOpen(inv.id)}>Enter by hand</button>
               <button className="badb" onClick={() => decide(inv.id, 'reject', `${inv.file} rejected by reviewer (unreadable).`)}>Reject</button>
             </div>
