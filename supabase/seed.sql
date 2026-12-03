@@ -10,6 +10,7 @@ insert into public.inv_purchase_orders (po_number,supplier,site,cost_centre) val
 ('PO-10241','Severn Valley Dairy','Leominster','Cafe'),
 ('PO-10242','Ashby Compost & Bark','Bromsgrove','Garden'),
 ('PO-10243','Marlow Garden Tools','Bromsgrove','Garden'),
+('PO-10244','Hollins Coffee Roasters','Hereford','Cafe'),
 ('PO-10250','Greenleaf Nurseries','Hereford','Garden'),
 ('PO-10251','Severn Valley Dairy','Welshpool','Cafe'),
 ('PO-10252','Ashby Compost & Bark','Oswestry','Garden');
@@ -37,6 +38,8 @@ insert into public.inv_po_lines (po_number,sku,description,qty,unit_price) value
 ('PO-10242','BARK-60','Bark chippings 60L',40,4.20),
 ('PO-10243','SPADE-SS','Stainless border spade',10,18.60),
 ('PO-10243','TROW-ERG','Ergonomic trowel',20,11.95),
+('PO-10244','COF-HOUSE-1KG','House blend beans 1kg',12,14.50),
+('PO-10244','COF-DECAF-1KG','Decaf beans 1kg',4,15.20),
 ('PO-10250','PLT-LAV-2L','Lavender Hidcote 2L',60,3.40),
 ('PO-10251','MILK-WH-4L','Whole milk 4L',25,3.15),
 ('PO-10252','COMP-MP-50','Multi-purpose compost 50L',100,3.10);
@@ -64,6 +67,8 @@ insert into public.inv_goods_received (po_number,sku,qty_received,received_on) v
 ('PO-10242','BARK-60',40,date '2026-11-25'),
 ('PO-10243','SPADE-SS',10,date '2026-11-25'),
 ('PO-10243','TROW-ERG',20,date '2026-11-25'),
+('PO-10244','COF-HOUSE-1KG',12,date '2026-12-02'),
+('PO-10244','COF-DECAF-1KG',4,date '2026-12-02'),
 ('PO-10250','PLT-LAV-2L',60,date '2026-11-25'),
 ('PO-10251','MILK-WH-4L',25,date '2026-11-25'),
 ('PO-10252','COMP-MP-50',100,date '2026-11-25');

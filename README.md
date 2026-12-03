@@ -50,6 +50,7 @@ Upload a file from `samples/` with **Upload invoice**, or drag it onto the Inbox
 | `greenleaf-GL-4502.pdf` | Straight through |
 | `severn-dairy-SVD-21007.pdf` | Straight through (zero-rated VAT) |
 | `ashby-scan-AB-11990.jpg` | Scanned image, straight through |
+| `hollins-scan-HCR-602.jpg` / `.pdf` | Office-scanner look with a "received" stamp; the PDF is image-only (no text layer). Straight through |
 | `marlow-MGT-1017.pdf` | Needs a person: trowel 10.5% above the PO price |
 
 Regenerate them with `python scripts/make_samples.py`.

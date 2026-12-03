@@ -35,6 +35,9 @@ export const POS = {
   'PO-10243': { supplier: 'Marlow Garden Tools', site: 'Bromsgrove', cc: 'Garden', lines: [
     { sku: 'SPADE-SS', desc: 'Stainless border spade', qty: 10, price: 18.60 },
     { sku: 'TROW-ERG', desc: 'Ergonomic trowel', qty: 20, price: 11.95 }] },
+  'PO-10244': { supplier: 'Hollins Coffee Roasters', site: 'Hereford', cc: 'Cafe', lines: [
+    { sku: 'COF-HOUSE-1KG', desc: 'House blend beans 1kg', qty: 12, price: 14.50 },
+    { sku: 'COF-DECAF-1KG', desc: 'Decaf beans 1kg', qty: 4, price: 15.20 }] },
   // Open POs used by the "New invoice arrives" button
   'PO-10250': { supplier: 'Greenleaf Nurseries', site: 'Hereford', cc: 'Garden', lines: [
     { sku: 'PLT-LAV-2L', desc: 'Lavender Hidcote 2L', qty: 60, price: 3.40 }] },

@@ -1,6 +1,6 @@
 """Generate sample supplier invoices to upload into the app.
 
-Each one matches an open PO in src/data.js (PO-10240 to PO-10243).
+Each one matches an open PO in src/data.js (PO-10240 to PO-10244).
 Run:  pip install reportlab pillow  then  python scripts/make_samples.py
 The scanned sample also needs pdftoppm (poppler) on the PATH.
 """
@@ -32,6 +32,10 @@ SAMPLES = [
          inv="AB/11990", date="30 Nov 2026", po="PO-10242", site="Bromsgrove", vat=20,
          lines=[("COMP-MP-50", "Multi-purpose compost 50L", 150, 3.10), ("BARK-60", "Bark chippings 60L", 40, 4.20)],
          note="Scanned paper invoice, clean", scan=True),
+    dict(file="hollins-scan-HCR-602.jpg", supplier="Hollins Coffee Roasters", addr="3 Kiln Yard, Welshpool, SY21 7AA",
+         inv="HCR-602", date="1 Dec 2026", po="PO-10244", site="Hereford cafe", vat=0,
+         lines=[("COF-HOUSE-1KG", "House blend beans 1kg", 12, 14.50), ("COF-DECAF-1KG", "Decaf beans 1kg", 4, 15.20)],
+         note="Office-scanner look (stamp, shadow, grain), also saved as image-only PDF; clean", scan=True, stamp=True, also_pdf=True),
 ]
 
 
@@ -69,10 +73,37 @@ def draw(path, s):
     return net, vat
 
 
-def scanify(pdf, jpg):
+def stamp(im):
+    """A rubber 'RECEIVED' stamp with a date and initials, as goods-in would add."""
+    from PIL import ImageDraw, ImageFont
+    w, h = im.size
+    layer = Image.new("L", (int(w * .34), int(h * .09)), 255)
+    d = ImageDraw.Draw(layer)
+    try:
+        big = ImageFont.truetype("DejaVuSans-Bold.ttf", int(h * .028)); small = ImageFont.truetype("DejaVuSans.ttf", int(h * .015))
+    except OSError:
+        big = small = ImageFont.load_default()
+    d.rounded_rectangle([4, 4, layer.width - 5, layer.height - 5], radius=10, outline=110, width=5)
+    d.text((layer.width // 2, layer.height * .36), "RECEIVED", fill=110, font=big, anchor="mm")
+    d.text((layer.width // 2, layer.height * .74), "02 DEC 2026  ·  HEREFORD", fill=110, font=small, anchor="mm")
+    layer = layer.rotate(9, expand=True, fillcolor=255)
+    im.paste(Image.composite(Image.new("L", layer.size, 110), im.crop((int(w * .52), int(h * .63), int(w * .52) + layer.width, int(h * .63) + layer.height)), layer.point(lambda v: 255 - v)), (int(w * .52), int(h * .63)))
+    # handwritten-looking initials
+    d2 = ImageDraw.Draw(im)
+    x, y = int(w * .60), int(h * .78)
+    d2.line([(x, y), (x + 18, y - 26), (x + 30, y + 4), (x + 44, y - 22), (x + 70, y - 6), (x + 95, y - 12)], fill=60, width=3, joint="curve")
+    return im
+
+
+def scanify(pdf, jpg, with_stamp=False, also_pdf=False):
     with tempfile.TemporaryDirectory() as d:
         subprocess.run(["pdftoppm", "-r", "110", "-png", "-singlefile", pdf, os.path.join(d, "p")], check=True)
         im = Image.open(os.path.join(d, "p.png")).convert("L")
+    if with_stamp:
+        im = stamp(im)
+        # uneven lighting and a shadow down the left edge from the scanner lid
+        grad = Image.linear_gradient("L").rotate(90).resize(im.size)
+        im = Image.composite(im, im.point(lambda v: int(v * .86)), grad.point(lambda v: 255 if v > 40 else 120 + v * 3))
     im = im.rotate(-1.4, expand=True, fillcolor=235)
     px = im.load(); random.seed(4)
     for _ in range(im.width * im.height // 60):
@@ -80,6 +111,8 @@ def scanify(pdf, jpg):
         px[x, y] = max(0, px[x, y] - random.randint(30, 90))
     im = im.filter(ImageFilter.GaussianBlur(.6)).point(lambda v: int(25 + v * .85))
     im.save(jpg, quality=70)
+    if also_pdf:  # scanners usually save an image-only PDF: no text layer for the AI to lean on
+        im.convert("RGB").save(jpg.rsplit(".", 1)[0] + ".pdf", "PDF", resolution=110)
 
 
 if __name__ == "__main__":
@@ -87,7 +120,7 @@ if __name__ == "__main__":
     for s in SAMPLES:
         target = os.path.join(OUT, s["file"])
         if s.get("scan"):
-            tmp = target.replace(".jpg", ".tmp.pdf"); net, vat = draw(tmp, s); scanify(tmp, target); os.remove(tmp)
+            tmp = target.replace(".jpg", ".tmp.pdf"); net, vat = draw(tmp, s); scanify(tmp, target, s.get("stamp"), s.get("also_pdf")); os.remove(tmp)
         else:
             net, vat = draw(target, s)
         print(f"{s['file']:<30} net £{net:,.2f}  total £{net + vat:,.2f}  ({s['note']})")
