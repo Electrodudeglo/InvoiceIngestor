@@ -4,6 +4,7 @@ import Pipeline from './components/Pipeline.jsx';
 import Ledger from './components/Ledger.jsx';
 import Detail from './components/Detail.jsx';
 import Controls from './components/Controls.jsx';
+import UploadDialog from './components/UploadDialog.jsx';
 
 // Layout B: pipeline strip, one ledger table, then the selected invoice in full.
 export default function App() {
@@ -17,6 +18,7 @@ export default function App() {
       </div></section>
       <section id="detail" className="band soft"><div className="wrap"><Detail desk={desk} /></div></section>
       <section className="band"><div className="wrap"><Controls desk={desk} /></div></section>
+      <UploadDialog desk={desk} />
     </>
   );
 }

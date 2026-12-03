@@ -21,7 +21,7 @@ function status(st, r, inv) {
 
 // One table of every invoice. A selected exception opens in place with quick actions.
 export default function Ledger({ desk }) {
-  const { invs, stage, R, sel, setSel, decide, upload } = desk;
+  const { invs, stage, R, sel, setSel, decide, setUploadOpen } = desk;
   const [tab, setTab] = useState('all');
   const [drag, setDrag] = useState(false);
 
@@ -48,7 +48,7 @@ export default function Ledger({ desk }) {
       <div className={'ledger' + (drag ? ' drop' : '')}
         onDragOver={e => { e.preventDefault(); setDrag(true); }}
         onDragLeave={() => setDrag(false)}
-        onDrop={e => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files); }}>
+        onDrop={e => { e.preventDefault(); setDrag(false); setUploadOpen(true); }}>
         <table>
           <thead><tr><th>Received</th><th>Supplier</th><th>Invoice</th><th>PO</th><th>Site</th><th className="n">Total</th><th>Source</th><th>Status</th><th>Why</th></tr></thead>
           <tbody>
@@ -78,7 +78,7 @@ export default function Ledger({ desk }) {
                         </div>
                         <div className="actions">
                           {r.cand && <button className="okb" onClick={() => desk.edit(i.id, { po: r.cand }, `${i.invNo}: linked to ${r.cand}. Re-checked.`)}>Link {r.cand}</button>}
-                          {i.error && (i.blob || i.dbId) && <button className="okb" onClick={() => desk.retry(i.id)}>Read again</button>}
+                          {i.error && i.sampleKey && <button className="okb" onClick={() => desk.retry(i.id)}>Read again</button>}
                           {i.error && <button className="okb" onClick={() => { desk.setManualOpen(i.id); open(i.id); }}>Enter by hand</button>}
                           {!i.error && <button className="okb" onClick={() => decide(i.id, 'approve', `${i.invNo} approved by reviewer despite: ${r.problems.join(', ')}.`)}>Approve</button>}
                           <button className="badb" onClick={() => decide(i.id, 'reject', `${i.invNo} rejected by reviewer.`)}>Reject</button>
@@ -94,7 +94,7 @@ export default function Ledger({ desk }) {
           </tbody>
         </table>
       </div>
-      <p className="note">Drop PDFs or photos of invoices anywhere on the table to upload them. Sample invoices are pre-read; uploads are read for real by OpenAI on the server.</p>
+      <p className="note">Demo data for a fictional client. Everything runs in your browser: no AI service or database is connected, and AI reading is simulated.</p>
     </>
   );
 }
