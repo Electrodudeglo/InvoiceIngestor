@@ -7,6 +7,7 @@ import OpenAI from 'openai';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { db, loadPurchaseOrders, saveUpload, saveExtraction, saveReadError, saveOutcome, listInvoices } from './db.js';
 
 const PORT = process.env.PORT || 3001;
 const MODEL = process.env.OPENAI_MODEL || 'gpt-5.4-mini';
@@ -14,6 +15,8 @@ const hasKey = !!process.env.OPENAI_API_KEY;
 const client = hasKey ? new OpenAI() : null;
 
 const app = express();
+app.use(express.json({ limit: '100kb' }));
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
 
 // What we want back from the model. Strict JSON schema, so the shape is guaranteed.
@@ -59,16 +62,47 @@ Extract the fields exactly as printed. Do not calculate or correct values: if th
 For each confidence score, lower it when the text is blurred, faded, handwritten, cut off or ambiguous.
 If a field is missing, return an empty string (or null for po_number and product_code) with low confidence.`;
 
-app.get('/api/health', (_req, res) => res.json({ openai: hasKey, model: hasKey ? MODEL : '' }));
+app.get('/api/health', (_req, res) => res.json({ openai: hasKey, model: hasKey ? MODEL : '', supabase: !!db }));
+
+// Purchase orders and deliveries from the database (the front end falls back to its built-in copy without Supabase).
+app.get('/api/pos', async (_req, res) => {
+  if (!db) return res.status(503).json({ error: 'Supabase is not configured' });
+  try { res.json(await loadPurchaseOrders()); } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// Uploaded invoices saved earlier, so they survive a refresh.
+app.get('/api/invoices', async (_req, res) => {
+  if (!db) return res.json({ invoices: [] });
+  try { res.json({ invoices: await listInvoices() }); } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// Matching result and reviewer decisions for a stored invoice.
+app.patch('/api/invoices/:id', async (req, res) => {
+  if (!db) return res.status(503).json({ error: 'Supabase is not configured' });
+  if (!UUID.test(req.params.id)) return res.status(400).json({ error: 'Bad invoice id' });
+  try { await saveOutcome(req.params.id, req.body || {}); res.json({ ok: true }); } catch (err) { res.status(500).json({ error: err.message }); }
+});
 
 app.post('/api/extract', upload.single('file'), async (req, res) => {
-  if (!hasKey) return res.status(503).json({ error: 'OPENAI_API_KEY is not set on the server (see .env.example)' });
   const f = req.file;
   if (!f) return res.status(400).json({ error: 'No file received' });
 
   const isPdf = f.mimetype === 'application/pdf' || /\.pdf$/i.test(f.originalname);
-  const isImg = /^image\/(png|jpe?g|webp|gif)$/.test(f.mimetype);
+  const isImg = /^image\/(png|jpe?g|webp)$/.test(f.mimetype);
   if (!isPdf && !isImg) return res.status(415).json({ error: 'Upload a PDF or an image (PNG, JPG, WEBP)' });
+  if (isPdf) f.mimetype = 'application/pdf';
+
+  // 1. Keep the original file and create its database row.
+  let record = null;
+  if (db) {
+    try { record = await saveUpload(f); }
+    catch (err) { console.error('Saving to Supabase failed:', err.message); return res.status(502).json({ error: 'Could not save the file to Supabase: ' + err.message }); }
+  }
+  if (!hasKey) {
+    const msg = 'OPENAI_API_KEY is not set on the server (see .env.example)';
+    if (record) await saveReadError(record.id, msg).catch(() => {});
+    return res.status(503).json({ error: msg, record });
+  }
 
   const b64 = f.buffer.toString('base64');
   const doc = isPdf
@@ -81,13 +115,17 @@ app.post('/api/extract', upload.single('file'), async (req, res) => {
       model: MODEL,
       input: [{ role: 'user', content: [{ type: 'input_text', text: PROMPT }, doc] }],
       text: { format: { type: 'json_schema', name: 'invoice', strict: true, schema: SCHEMA } },
+      store: false, // don't keep the response on OpenAI's side; our copy is in Supabase
     });
     const invoice = JSON.parse(response.output_text);
     console.log(`Read ${f.originalname} in ${Date.now() - started} ms`);
-    res.json({ invoice, model: MODEL });
+    // 2. Store what was read next to the file.
+    if (record) await saveExtraction(record.id, invoice, MODEL).catch(err => console.error('Saving extraction failed:', err.message));
+    res.json({ invoice, model: MODEL, record });
   } catch (err) {
     console.error('Extraction failed:', err.message);
-    res.status(502).json({ error: err.message || 'OpenAI request failed' });
+    if (record) await saveReadError(record.id, err.message).catch(() => {});
+    res.status(502).json({ error: err.message || 'OpenAI request failed', record });
   }
 });
 
@@ -98,4 +136,4 @@ if (fs.existsSync(dist)) {
   app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 }
 
-app.listen(PORT, () => console.log(`API on http://localhost:${PORT} · OpenAI ${hasKey ? 'on (' + MODEL + ')' : 'off: set OPENAI_API_KEY'}`));
+app.listen(PORT, () => console.log(`API on http://localhost:${PORT} · OpenAI ${hasKey ? 'on (' + MODEL + ')' : 'off: set OPENAI_API_KEY'} · Supabase ${db ? 'on' : 'off: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY'}`));

@@ -1,7 +1,7 @@
 // All the state and behaviour of the invoice desk, kept apart from the layout
 // so different front-end designs can share it.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { seed, poolInvoice, now, r2, SRC } from './data.js';
+import { seed, poolInvoice, now, r2, SRC, setPurchaseOrders } from './data.js';
 import { evaluateAll, canonicalSupplier } from './rules.js';
 
 const normPo = s => {
@@ -25,6 +25,24 @@ function fromExtraction(inv, d) {
   };
 }
 
+const STATUS = { approved: 'posted', review: 'review', manual: 'approved_manual', fixed: 'fixed', rejected: 'rejected' };
+
+function whenLabel(iso) {
+  const d = new Date(iso), t = new Date();
+  const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  return d.toDateString() === t.toDateString() ? hm : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + hm;
+}
+
+// A row from the inv_invoices table, back into an invoice record.
+function fromRow(row) {
+  const base = {
+    id: 'db-' + row.id, dbId: row.id, storagePath: row.storage_path, source: 'upload', file: row.file_name,
+    fileUrl: row.file_url, mime: row.mime_type, received: whenLabel(row.created_at), restored: true,
+  };
+  if (row.extraction) return fromExtraction(base, row.extraction);
+  return { ...base, pending: false, supplier: 'Unread document', invNo: '—', date: '—', po: null, lines: [], net: 0, vat: 0, vatRate: 0, total: 0, conf: {}, error: row.read_error || 'Not read' };
+}
+
 export function useDesk() {
   const [invs, setInvs] = useState(seed);
   const [stage, setStage] = useState(() => Object.fromEntries(seed().map(i => [i.id, 'inbox'])));
@@ -35,15 +53,52 @@ export function useDesk() {
   const [sel, setSel] = useState('i1');
   const [log, setLog] = useState([{ t: now(), m: '8 invoices waiting: 4 from the accounts mailbox, 3 scanned from post, 1 from a supplier portal.' }]);
   const [n, setN] = useState(1);
-  const [ai, setAi] = useState({ checked: false, openai: false, model: '' });
+  const [ai, setAi] = useState({ checked: false, openai: false, model: '', supabase: false });
+  const [poVersion, setPoVersion] = useState(0);
   const inflight = useRef({});
+  const saved = useRef({}); // last outcome written to the database, per invoice
 
   const L = m => setLog(l => [{ t: now(), m }, ...l].slice(0, 80));
-  const R = useMemo(() => evaluateAll(invs, stage, edits, dec, settings), [invs, stage, edits, dec, settings]);
+  const R = useMemo(() => evaluateAll(invs, stage, edits, dec, settings), [invs, stage, edits, dec, settings, poVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // On start: check the server, then load POs and saved uploads from Supabase if it is connected.
   useEffect(() => {
-    fetch('/api/health').then(r => r.json()).then(j => setAi({ checked: true, ...j })).catch(() => setAi({ checked: true, openai: false, model: '', offline: true }));
-  }, []);
+    (async () => {
+      let h;
+      try { h = await (await fetch('/api/health')).json(); } catch { setAi({ checked: true, openai: false, model: '', offline: true }); return; }
+      setAi({ checked: true, ...h });
+      if (!h.supabase) return;
+      try {
+        const p = await (await fetch('/api/pos')).json();
+        if (p.pos) { setPurchaseOrders(p.pos, p.deliv); setPoVersion(v => v + 1); L(`Loaded ${Object.keys(p.pos).length} purchase orders and their deliveries from Supabase.`); }
+        const { invoices = [] } = await (await fetch('/api/invoices')).json();
+        if (invoices.length) {
+          const rows = invoices.map(r => ({ row: r, inv: fromRow(r) }));
+          setInvs(v => [...v, ...rows.map(x => x.inv)]);
+          setStage(s => ({ ...s, ...Object.fromEntries(rows.map(x => [x.inv.id, 'done'])) }));
+          setEdits(e => ({ ...e, ...Object.fromEntries(rows.filter(x => x.row.corrections && Object.keys(x.row.corrections).length).map(x => [x.inv.id, x.row.corrections])) }));
+          setDec(d => ({ ...d, ...Object.fromEntries(rows.filter(x => x.row.decision).map(x => [x.inv.id, { a: x.row.decision }])) }));
+          rows.forEach(x => { saved.current[x.inv.id] = JSON.stringify([x.row.status, x.row.decision || null, x.row.corrections || {}]); });
+          L(`Restored ${invoices.length} uploaded invoice${invoices.length > 1 ? 's' : ''} from Supabase.`);
+        }
+      } catch (err) { L(`Could not load from Supabase: ${err.message}`); }
+    })();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Write each stored invoice's outcome (rules result, reviewer decision, corrections) back to the database.
+  useEffect(() => {
+    for (const inv of invs) {
+      if (!inv.dbId || stage[inv.id] !== 'done') continue;
+      const r = R[inv.id], status = STATUS[r.final], decision = dec[inv.id]?.a || null, corrections = edits[inv.id] || {};
+      const sig = JSON.stringify([status, decision, corrections]);
+      if (saved.current[inv.id] === sig) continue;
+      saved.current[inv.id] = sig;
+      fetch('/api/invoices/' + inv.dbId, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, problems: r.problems, decision, corrections, message: `Status ${status}${r.problems.length ? ': ' + r.problems.join(', ') : ''}${decision ? ` (reviewer: ${decision})` : ''}` }),
+      }).catch(() => {});
+    }
+  }, [invs, stage, R, dec, edits]);
 
   async function extract(inv) {
     L(`${inv.file}: sending to ${ai.model || 'OpenAI'} to read…`);
@@ -52,6 +107,11 @@ export function useDesk() {
       fd.append('file', inv.blob, inv.file);
       const res = await fetch('/api/extract', { method: 'POST', body: fd });
       const j = await res.json().catch(() => ({}));
+      if (j.record) {
+        inv = { ...inv, dbId: j.record.id, storagePath: j.record.storage_path };
+        setInvs(v => v.map(x => (x.id === inv.id ? { ...x, dbId: j.record.id, storagePath: j.record.storage_path } : x)));
+        L(`${inv.file}: saved to Supabase Storage.`);
+      }
       if (!res.ok) throw new Error(j.error || `Server returned ${res.status}`);
       const next = fromExtraction(inv, j.invoice);
       setInvs(v => v.map(x => (x.id === inv.id ? next : x)));
@@ -117,9 +177,12 @@ export function useDesk() {
     setMode(md => md || 'all');
   };
 
+  // Reset the demo invoices; uploads saved in the database stay.
   const reset = () => {
-    const sd = seed();
-    setInvs(sd); setStage(Object.fromEntries(sd.map(i => [i.id, 'inbox']))); setEdits({}); setDec({});
+    const sd = seed(), keep = invs.filter(i => i.dbId && stage[i.id] === 'done');
+    const ids = new Set(keep.map(i => i.id)), only = o => Object.fromEntries(Object.entries(o).filter(([k]) => ids.has(k)));
+    setInvs([...sd, ...keep]); setStage(Object.fromEntries([...sd.map(i => [i.id, 'inbox']), ...keep.map(i => [i.id, 'done'])]));
+    setEdits(only(edits)); setDec(only(dec));
     setMode(false); setSel('i1'); setN(1); inflight.current = {};
     setLog([{ t: now(), m: 'Simulator reset.' }]);
   };

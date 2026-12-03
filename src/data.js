@@ -54,6 +54,17 @@ DELIV['PO-10237']['COF-HOUSE-1KG'] = 16;
 
 export const SUPPLIERS = [...new Set(Object.values(POS).map(p => p.supplier))];
 
+// Swap in the purchase orders and deliveries loaded from the database.
+// The objects are updated in place so every module that imported them sees the new data.
+export function setPurchaseOrders(pos, deliv) {
+  for (const k of Object.keys(POS)) delete POS[k];
+  for (const k of Object.keys(DELIV)) delete DELIV[k];
+  Object.assign(POS, pos);
+  Object.assign(DELIV, deliv);
+  SUPPLIERS.length = 0;
+  SUPPLIERS.push(...new Set(Object.values(POS).map(p => p.supplier)));
+}
+
 export const ADDR = {
   'Greenleaf Nurseries': 'Teme Lane, Tenbury Wells',
   'Ashby Compost & Bark': 'Unit 7, Ashby Trading Estate',

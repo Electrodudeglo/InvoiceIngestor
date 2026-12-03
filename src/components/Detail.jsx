@@ -15,7 +15,7 @@ export default function Detail({ desk }) {
     <div className="detail">
       <div>
         <h2>{inv.file}</h2>
-        <p className="muted">{SRC[inv.source]} · received {inv.received}</p>
+        <p className="muted">{SRC[inv.source]} · received {inv.received}{inv.storagePath ? <><br />Stored in Supabase: <code>invoices/{inv.storagePath}</code></> : null}</p>
         <Paper inv={inv} stage={st} hover={hover} />
       </div>
       <div>

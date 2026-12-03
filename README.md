@@ -4,7 +4,7 @@ Automated supplier-invoice intake for **Fernhallow Garden Centres** (a fictional
 
 **Goal from the brief:** clean invoices should go through without a person retyping them.
 
-React (Vite) front end plus a small Node/Express server that sends uploaded invoices to OpenAI for reading. The API key stays on the server.
+React (Vite) front end plus a small Node/Express server that sends uploaded invoices to OpenAI for reading, and stores the files, the extracted JSON, purchase orders and decisions in Supabase. All keys stay on the server.
 
 ## Run it
 
@@ -25,7 +25,21 @@ npm run build
 npm start                 # serves the app and API on http://localhost:3001
 ```
 
-Without a key the app still runs: the 8 built-in sample invoices work, but uploads show "could not be read".
+Without keys the app still runs: the 8 built-in sample invoices work, uploads show "could not be read" and nothing is saved.
+
+## Storage (Supabase)
+
+| What | Where |
+|---|---|
+| Original PDFs and images | Storage bucket `invoices` (private), at `YYYY/MM/<uuid>-<file name>` |
+| What the AI read (full JSON), status, problems, decision, corrections | table `inv_invoices` |
+| Purchase orders and their lines | tables `inv_purchase_orders`, `inv_po_lines` |
+| Goods received (deliveries) | table `inv_goods_received` |
+| Audit trail per invoice | table `inv_audit_log` |
+
+Set up a new Supabase project by running `supabase/schema.sql`, then `supabase/seed.sql`, in the SQL editor. Put the project URL and the **service role** key in `.env`. Row Level Security is on with no public policies, so only the server can read or write; the browser never talks to Supabase directly. Original files are shown through signed links that expire after an hour. OpenAI is called with `store: false`, so the only copy of each result is in your database.
+
+The 8 built-in demo invoices are not saved; uploads are, and they come back after a refresh.
 
 ## Try the upload
 
@@ -57,7 +71,9 @@ Regenerate them with `python scripts/make_samples.py`.
 ## Project layout
 
 ```
-server/index.js        Express API: /api/health, /api/extract (OpenAI)
+server/index.js        Express API: health, extract (OpenAI), POs, saved invoices
+server/db.js           Supabase tables and Storage
+supabase/              schema.sql and seed.sql
 src/data.js            Purchase orders, deliveries and sample invoices
 src/rules.js           Matching rules
 src/useDesk.js         App state and processing loop (layout-independent)
@@ -69,7 +85,7 @@ scripts/make_samples.py
 ## Next steps for a real build
 
 - Connect the shared mailbox (Microsoft Graph or Gmail API) and a scan folder
-- Store POs and goods received in a database synced from the accounts system
+- Sync POs and goods received from the accounts system into the database
 - Post approved invoices through the accounts system's API, with cost centres per site and cafe
 - Add user sign-in and an approval audit
 - Measure extraction accuracy on real invoices before trusting the confidence scores (they are the model's own estimate)

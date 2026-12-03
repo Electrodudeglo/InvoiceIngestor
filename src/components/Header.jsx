@@ -13,6 +13,7 @@ export default function Header({ desk }) {
         <span className={'aistat ' + (ai.openai ? 'on' : 'off')}>
           {!ai.checked ? 'Checking AI…' : ai.openai ? `AI reading on · ${ai.model}` : ai.offline ? 'Server not running' : 'No OpenAI key set'}
         </span>
+        {ai.checked && !ai.offline && <span className={'aistat ' + (ai.supabase ? 'on' : 'off')}>{ai.supabase ? 'Saving to Supabase' : 'No database: nothing is saved'}</span>}
         <button className="sec" onClick={reset}>Reset</button>
         <button className="sec" onClick={arrive}>Simulate an arrival</button>
         <label className="btn sec">Upload invoice
