@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fernhallow invoice desk</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, practical finance tool for a family garden-centre group
+   IDEA: the accounts clerk's in-tray turned into a sorting bench
+   PICTURE: the live board, invoices moving lane to lane, then the paper invoice beside its checks
+   COLOUR and TYPE: white ground, forest green band, marigold for exceptions; Manrope throughout
+   LAYOUT: green header with controls and figures, board, document + checks, then settings and log */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e1511);--ink:light-dark(#13201a,#e6efe9);--mute:light-dark(#5b6b62,#9db0a5);
+--line:light-dark(#dfe6e1,#26342c);--card:light-dark(#ffffff,#152019);--soft:light-dark(#f3f6f2,#111a15);
+--green:light-dark(#1f5c3a,#163a26);--ok:light-dark(#1d7a45,#5cc489);--okbg:light-dark(#e3f3e9,#15301f);
+--warn:light-dark(#9a6600,#f2c14b);--warnbg:light-dark(#fff2cc,#3a2f0f);--bad:light-dark(#b8382a,#ff8a7a);--badbg:light-dark(#fde7e3,#3a1813)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--green);color:#f1f7f2}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.05;margin:0 0 6px;text-wrap:balance}
+header p{margin:0;opacity:.85;max-width:62ch}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+button,.btn{font:600 15px Manrope,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid transparent;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button:focus-visible,.btn:focus-within{outline:3px solid #f2c14b;outline-offset:2px}
+.pri{background:#f2c14b;color:#1b1600}.sec{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.3)}
+.ghost{background:var(--soft);color:var(--ink);border-color:var(--line)}
+.okb{background:var(--ok);color:#fff}.badb{background:var(--badbg);color:var(--bad);border-color:var(--bad)}
+button:disabled{opacity:.45;cursor:default}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
+.kpi{border-top:1px solid rgba(255,255,255,.3);padding-top:8px}
+.kpi b{display:block;font-size:clamp(24px,3vw,34px);line-height:1.1}.kpi span{font-size:13px;opacity:.85}
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.col{background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:12px;min-height:220px}
+.col h3{margin:0;font-size:16px}.col .hint{font-size:13px;color:var(--mute);margin:2px 0 10px}
+.col.drop{outline:2px dashed var(--ok)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer;width:100%;text-align:left;display:block;font:inherit;color:inherit;min-height:0}
+.card.sel{border-color:var(--ok);box-shadow:0 0 0 2px var(--ok)}
+.card .t{font-weight:700;font-size:15px}.card .s{font-size:13px;color:var(--mute);display:flex;justify-content:space-between;gap:8px}
+.card .s span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--soft);border:1px solid var(--line);margin-top:6px;margin-right:4px}
+.c-ok{background:var(--okbg);color:var(--ok);border-color:transparent}.c-warn{background:var(--warnbg);color:var(--warn);border-color:transparent}.c-bad{background:var(--badbg);color:var(--bad);border-color:transparent}
+.pulse{animation:p 1s ease-in-out infinite}@keyframes p{50%{opacity:.4}}
+.detail{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:start}
+.paper{background:#fffdf8;color:#1b1b1b;border-radius:4px;padding:22px;box-shadow:0 1px 2px rgba(0,0,0,.08),0 10px 30px rgba(0,0,0,.12);position:relative;overflow:hidden;font-size:13px}
+.paper.scan{filter:grayscale(1) contrast(1.05);transform:rotate(-1deg);background:#f1efe9 repeating-radial-gradient(circle at 30% 40%,rgba(0,0,0,.025) 0 1px,transparent 1px 3px)}
+.paper.faded{opacity:.8;filter:grayscale(1) contrast(.75) blur(.3px)}
+.paper .ph{display:flex;justify-content:space-between;gap:10px;border-bottom:2px solid #1b1b1b;padding-bottom:10px;margin-bottom:10px}
+.paper .big{font-size:18px}.paper .tt{font-weight:800;letter-spacing:.05em;font-size:18px}
+.paper .meta{display:flex;justify-content:space-between;gap:10px;margin-bottom:10px}
+.paper table{width:100%;border-collapse:collapse}.paper td,.paper th{padding:4px 2px;border-bottom:1px solid #ddd;text-align:left}
+.paper .n{text-align:right;white-space:nowrap}
+.hl{background:#ffe680;outline:2px solid #e0b400;border-radius:2px}
+.scanline{position:absolute;left:0;right:0;height:40px;background:linear-gradient(transparent,rgba(47,160,90,.35),transparent);animation:sl 1.1s linear infinite;z-index:2}
+@keyframes sl{from{top:-40px}to{top:100%}}
+h2{font-size:22px;margin:0 0 4px}h4{margin:18px 0 6px;font-size:16px}
+.muted{color:var(--mute);font-size:14px}
+table.t{width:100%;border-collapse:collapse;font-size:14px}
+table.t th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;border-bottom:1px solid var(--line);padding:6px 6px}
+table.t td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align:top}
+table.t .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.conf{display:inline-block;width:60px;height:6px;border-radius:3px;background:var(--line);vertical-align:middle;margin-right:6px;overflow:hidden}
+.conf i{display:block;height:100%;background:var(--ok)}.conf i.lo{background:var(--warn)}
+.checks{list-style:none;padding:0;margin:0}.checks li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:6px;padding:6px 0;border-bottom:1px solid var(--line)}
+.ic{font-weight:800}.ic.y{color:var(--ok)}.ic.n{color:var(--bad)}
+.checks small{display:block;color:var(--mute)}
+.verdict{border-radius:12px;padding:14px 16px;margin:14px 0;font-weight:600}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+input[type=range]{width:100%;accent-color:var(--ok);height:44px}
+.log{max-height:240px;overflow:auto;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.log div{padding:3px 0;border-bottom:1px solid var(--line)}.log time{color:var(--mute);margin-right:8px;font-variant-numeric:tabular-nums}
+pre{overflow-x:auto;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px}
+.note{font-size:13px;color:var(--mute)}
+@media(max-width:960px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}.detail,.settings{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.board{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ table.t{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}}
+@media(prefers-reduced-motion:reduce){.scanline,.pulse{animation:none}}
+</style></head><body>
+<div id="root"><header class="band"><div class="wrap"><h1>Fernhallow invoice desk</h1><p>Loading the simulator…</p></div></header></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script>
+{
+const {useState,useEffect,useMemo}=React;
+const html=htm.bind(React.createElement);
+const gbp=n=>n.toLocaleString('en-GB',{style:'currency',currency:'GBP'});
+const r2=n=>Math.round(n*100)/100;
+const now=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+
+// ---- Seed data: purchase orders and goods received ----
+const POS={
+ 'PO-10231':{supplier:'Greenleaf Nurseries',site:'Ludlow',cc:'Garden',lines:[{sku:'PLT-LAV-2L',desc:'Lavender Hidcote 2L',qty:120,price:3.40},{sku:'PLT-HEB-3L',desc:'Hebe Pink Paradise 3L',qty:60,price:4.85}]},
+ 'PO-10233':{supplier:'Ashby Compost & Bark',site:'Bridgnorth',cc:'Garden',lines:[{sku:'COMP-MP-50',desc:'Multi-purpose compost 50L',qty:200,price:3.10},{sku:'BARK-60',desc:'Bark chippings 60L',qty:80,price:4.20}]},
+ 'PO-10234':{supplier:'Marlow Garden Tools',site:'Hereford',cc:'Garden',lines:[{sku:'SPADE-SS',desc:'Stainless border spade',qty:24,price:18.60},{sku:'TROW-ERG',desc:'Ergonomic trowel',qty:48,price:11.95},{sku:'SHEAR-HD',desc:'Heavy-duty hedge shears',qty:12,price:22.40}]},
+ 'PO-10236':{supplier:'Severn Valley Dairy',site:'Ludlow',cc:'Cafe',lines:[{sku:'MILK-WH-4L',desc:'Whole milk 4L',qty:40,price:3.15},{sku:'CREAM-DBL-1L',desc:'Double cream 1L',qty:12,price:4.60}]},
+ 'PO-10237':{supplier:'Hollins Coffee Roasters',site:'Welshpool',cc:'Cafe',lines:[{sku:'COF-HOUSE-1KG',desc:'House blend beans 1kg',qty:20,price:14.50},{sku:'COF-DECAF-1KG',desc:'Decaf beans 1kg',qty:6,price:15.20}]},
+ 'PO-10238':{supplier:'Bramble Pots & Planters',site:'Shrewsbury',cc:'Garden',lines:[{sku:'POT-TC-30',desc:'Terracotta pot 30cm',qty:40,price:6.75},{sku:'POT-GLZ-40',desc:'Glazed planter 40cm',qty:15,price:19.90}]},
+ 'PO-10239':{supplier:'Westcott Seeds',site:'Oswestry',cc:'Garden',lines:[{sku:'SEED-VEG',desc:'Veg seed assortment',qty:300,price:1.15},{sku:'SEED-WF',desc:'Wildflower seed mix',qty:150,price:1.60}]},
+ 'PO-10240':{supplier:'Greenleaf Nurseries',site:'Kidderminster',cc:'Garden',lines:[{sku:'PLT-LAV-2L',desc:'Lavender Hidcote 2L',qty:80,price:3.40}]},
+ 'PO-10241':{supplier:'Severn Valley Dairy',site:'Leominster',cc:'Cafe',lines:[{sku:'MILK-WH-4L',desc:'Whole milk 4L',qty:30,price:3.15}]},
+ 'PO-10242':{supplier:'Ashby Compost & Bark',site:'Bromsgrove',cc:'Garden',lines:[{sku:'COMP-MP-50',desc:'Multi-purpose compost 50L',qty:150,price:3.10}]},
+};
+const DELIV={}; for(const [k,p] of Object.entries(POS)){DELIV[k]={};p.lines.forEach(l=>DELIV[k][l.sku]=l.qty)}
+DELIV['PO-10237']['COF-HOUSE-1KG']=16; // short delivery
+const ADDR={'Greenleaf Nurseries':'Teme Lane, Tenbury Wells','Ashby Compost & Bark':'Unit 7, Ashby Trading Estate','Marlow Garden Tools':'14 Forge Street, Redditch','Severn Valley Dairy':'Mill Farm, Bewdley','Hollins Coffee Roasters':'3 Kiln Yard, Welshpool','Bramble Pots & Planters':'The Old Brickworks, Wem','Westcott Seeds':'Westcott Barns, Knighton'};
+const SRC={email:'Email PDF',scan:'Scanned post',portal:'Supplier portal'};
+const FIELD={supplier:'Supplier',invNo:'Invoice no.',date:'Date',po:'PO number',net:'Net',vat:'VAT',total:'Total'};
+
+function mk(o){const net=r2(o.lines.reduce((a,l)=>a+l.qty*l.price,0));const vat=r2(net*o.vatRate/100);
+ const c={supplier:.99,invNo:.98,date:.97,po:.97,net:.98,vat:.97,total:.98,...(o.conf||{})};
+ return {net,vat,total:r2(net+vat),...o,conf:c}}
+const PO_LINES=(po,over={})=>POS[po].lines.map(l=>({sku:l.sku,desc:l.desc,qty:l.qty,price:l.price,...(over[l.sku]||{})}));
+const SEED=()=>[
+ mk({id:'i1',source:'email',file:'GL-4471.pdf',supplier:'Greenleaf Nurseries',invNo:'GL-4471',date:'26 Nov 2026',po:'PO-10231',vatRate:20,lines:PO_LINES('PO-10231'),received:'08:02'}),
+ mk({id:'i2',source:'email',file:'SVD-20931.pdf',supplier:'Severn Valley Dairy',invNo:'SVD-20931',date:'27 Nov 2026',po:'PO-10236',vatRate:0,lines:PO_LINES('PO-10236'),received:'08:05'}),
+ mk({id:'i3',source:'scan',file:'post-scan-0412.tif',supplier:'Ashby Compost & Bark',invNo:'AB/11872',date:'24 Nov 2026',po:'PO-10233',vatRate:20,lines:PO_LINES('PO-10233'),received:'08:20',conf:{invNo:.93,date:.91,net:.94,vat:.92,total:.95}}),
+ mk({id:'i4',source:'email',file:'MGT-0932.pdf',supplier:'Marlow Garden Tools',invNo:'MGT-0932',date:'27 Nov 2026',po:'PO-10234',vatRate:20,lines:PO_LINES('PO-10234',{'TROW-ERG':{price:12.50}}),received:'08:31'}),
+ mk({id:'i5',source:'portal',file:'hollins-portal-558.pdf',supplier:'Hollins Coffee Roasters',invNo:'HCR-558',date:'28 Nov 2026',po:'PO-10237',vatRate:0,lines:PO_LINES('PO-10237'),received:'08:40'}),
+ mk({id:'i6',source:'email',file:'GL-4471 resent.pdf',supplier:'Greenleaf Nurseries',invNo:'GL-4471',date:'26 Nov 2026',po:'PO-10231',vatRate:20,lines:PO_LINES('PO-10231'),received:'09:14'}),
+ mk({id:'i7',source:'scan',file:'post-scan-0415.tif',supplier:'Bramble Pots & Planters',invNo:'BPP-3310',date:'25 Nov 2026',po:null,vatRate:20,lines:PO_LINES('PO-10238'),received:'09:22',conf:{po:.4}}),
+ Object.assign(mk({id:'i8',source:'scan',faded:true,file:'post-scan-0419.tif',supplier:'Westcott Seeds',invNo:'WS-77120',date:'25 Nov 2026',po:'PO-10239',vatRate:20,lines:PO_LINES('PO-10239'),received:'09:30',conf:{total:.61,vat:.88}}),{total:762.00,printed:{total:702.00}}),
+];
+const POOL=[
+ ()=>({source:'email',supplier:'Greenleaf Nurseries',po:'PO-10240',vatRate:20,pre:'GL-'}),
+ ()=>({source:'portal',supplier:'Severn Valley Dairy',po:'PO-10241',vatRate:0,pre:'SVD-'}),
+ ()=>({source:'scan',supplier:'Ashby Compost & Bark',po:'PO-10242',vatRate:20,pre:'AB/'}),
+];
+
+// ---- The matching rules (deterministic; the AI only reads) ----
+function evaluateAll(invs,stage,edits,decisions,s){
+ const out={},ledger={},seen=[];
+ for(const inv of invs){
+  const ed=edits[inv.id]||{};const e={...inv,...ed};const conf={...inv.conf};Object.keys(ed).forEach(k=>conf[k]=1);
+  const po=e.po?POS[e.po]:null;const checks=[];
+  checks.push({label:'Purchase order found',no:'no matching PO',ok:!!po,d:po?`${e.po} · ${po.site} ${po.cc==='Cafe'?'cafe':'garden centre'}`:'No PO number on the invoice'});
+  if(po)checks.push({label:'Supplier matches the PO',no:'supplier differs from PO',ok:po.supplier===e.supplier,d:po.supplier});
+  const dup=seen.find(x=>x.supplier===e.supplier&&x.invNo===e.invNo);
+  checks.push({label:'Not a duplicate',no:'possible duplicate',ok:!dup,d:dup?`Same number as ${dup.file}, received ${dup.received}`:'No earlier invoice with this number'});
+  const lines=e.lines.map(l=>{const pl=po?po.lines.find(p=>p.sku===l.sku):null;const delivered=po?(DELIV[e.po][l.sku]||0):0;
+   const prev=ledger[e.po+'|'+l.sku]||0;const avail=delivered-prev;const diff=pl?(l.price-pl.price)/pl.price*100:0;
+   return {...l,pl,delivered,prev,avail,diff,priceOk:!!pl&&Math.abs(diff)<=s.tol+1e-9,qtyOk:!!pl&&l.qty<=avail}});
+  if(po){
+   const bp=lines.filter(l=>l.pl&&!l.priceOk),bq=lines.filter(l=>l.pl&&!l.qtyOk);
+   checks.push({label:`Prices within ${s.tol}% of the PO`,no:'price differs from PO',ok:!bp.length,d:bp.length?bp.map(l=>`${l.desc}: ${gbp(l.price)} vs ${gbp(l.pl.price)} (${l.diff>0?'+':''}${l.diff.toFixed(1)}%)`).join('; '):'All prices agree'});
+   checks.push({label:'Not billed for more than delivered',no:'billed for more than delivered',ok:!bq.length,d:bq.length?bq.map(l=>`${l.desc}: billed ${l.qty}, ${l.prev?`only ${l.avail} left unbilled`:`${l.delivered} delivered`}`).join('; '):'Quantities match goods received'});
+  }
+  const sum=r2(lines.reduce((a,l)=>a+l.qty*l.price,0));
+  const ar=Math.abs(sum-e.net)<.02&&Math.abs(r2(e.net*e.vatRate/100)-e.vat)<.02&&Math.abs(e.net+e.vat-e.total)<.02;
+  checks.push({label:'Totals add up',no:'totals do not add up',ok:ar,d:ar?`${gbp(e.net)} + ${gbp(e.vat)} VAT = ${gbp(e.total)}`:`${gbp(e.net)} + ${gbp(e.vat)} VAT should be ${gbp(r2(e.net+e.vat))}, total read as ${gbp(e.total)}`});
+  checks.push({label:'VAT rate is a UK rate',no:'unexpected VAT rate',ok:[0,5,20].includes(e.vatRate),d:`${e.vatRate}%`});
+  const low=Object.entries(conf).filter(([k,v])=>v*100<s.conf);
+  checks.push({label:`Every field read with ${s.conf}%+ confidence`,no:'parts of the page hard to read',ok:!low.length,d:low.length?low.map(([k,v])=>`${FIELD[k]} ${Math.round(v*100)}%`).join(', '):'All fields clear'});
+  const auto=checks.every(c=>c.ok)?'approved':'review';const dec=decisions[inv.id];
+  const final=dec?.a==='approve'?'manual':dec?.a==='reject'?'rejected':(auto==='approved'&&Object.keys(ed).length?'fixed':auto);
+  const cand=!e.po?(Object.entries(POS).find(([n,p])=>p.supplier===e.supplier&&Math.abs(p.lines.reduce((a,l)=>a+l.qty*l.price,0)-e.net)<1)||[])[0]:null;
+  out[inv.id]={e,conf,checks,lines,auto,final,dec,cand,po};
+  if(stage[inv.id]==='done'&&final!=='rejected'){seen.push(e);
+   if(['approved','manual','fixed'].includes(final)&&po)lines.forEach(l=>{if(l.pl)ledger[e.po+'|'+l.sku]=(ledger[e.po+'|'+l.sku]||0)+l.qty})}
+ }
+ return out;
+}
+
+function Paper({inv,stage,hover}){
+ const p={...inv,...(inv.printed||{})};const site=inv.po?POS[inv.po].site:'Head office';const H=k=>hover===k?'hl':'';
+ return html`<div className=${'paper'+(inv.source==='scan'?' scan':'')+(inv.faded?' faded':'')}>
+  ${stage==='reading'&&html`<div className="scanline"></div>`}
+  <div className="ph"><div><b className=${'big '+H('supplier')}>${inv.supplier}</b><div>${ADDR[inv.supplier]}</div></div><div className="tt">INVOICE</div></div>
+  <div className="meta"><div>Bill to<br/><b>Fernhallow Garden Centres</b><br/>Accounts, ${site}</div>
+   <div style=${{textAlign:'right'}}><span className=${H('invNo')}>No. ${inv.invNo}</span><br/><span className=${H('date')}>${inv.date}</span><br/><span className=${H('po')}>${inv.po?'Your order '+inv.po:'Your ref: phone order'}</span></div></div>
+  <table><thead><tr><th>Item</th><th className="n">Qty</th><th className="n">Price</th><th className="n">Amount</th></tr></thead>
+  <tbody>${inv.lines.map(l=>html`<tr key=${l.sku}><td>${l.desc}</td><td className="n">${l.qty}</td><td className="n">${gbp(l.price)}</td><td className="n">${gbp(r2(l.qty*l.price))}</td></tr>`)}</tbody></table>
+  <table style=${{width:'60%',marginLeft:'auto',marginTop:8}}><tbody>
+   <tr><td>Net</td><td className=${'n '+H('net')}>${gbp(p.net)}</td></tr>
+   <tr><td>VAT ${inv.vatRate}%</td><td className=${'n '+H('vat')}>${gbp(p.vat)}</td></tr>
+   <tr><td><b>Total due</b></td><td className=${'n '+H('total')}><b>${gbp(p.total)}</b></td></tr></tbody></table>
+ </div>`;
+}
+
+function Card({inv,r,st,sel,onClick}){
+ let chip=null;
+ if(st==='reading')chip=html`<span className="chip pulse">Reading…</span>`;
+ else if(st==='matching')chip=html`<span className="chip pulse">Matching…</span>`;
+ else if(st==='done'){const f=r.final;chip=f==='approved'?html`<span className="chip c-ok">Straight through</span>`:f==='manual'?html`<span className="chip c-ok">Approved by you</span>`:f==='fixed'?html`<span className="chip c-ok">Fixed and posted</span>`:f==='rejected'?html`<span className="chip c-bad">Rejected</span>`:html`<span className="chip c-warn">${r.dec?.a==='query'?'Query sent':(r.checks.filter(c=>!c.ok).length+' issue'+(r.checks.filter(c=>!c.ok).length>1?'s':''))}</span>`}
+ return html`<button className=${'card'+(sel?' sel':'')} onClick=${onClick}>
+  <div className="t">${inv.supplier}</div>
+  <div className="s"><span>${inv.invNo}</span><span>${gbp(inv.total)}</span></div>
+  <span className="chip">${SRC[inv.source]}</span>${chip}</button>`;
+}
+
+function App(){
+ const [invs,setInvs]=useState(SEED);const [stage,setStage]=useState(()=>Object.fromEntries(SEED().map(i=>[i.id,'inbox'])));
+ const [edits,setEdits]=useState({});const [dec,setDec]=useState({});const [s,setS]=useState({tol:2,conf:85});
+ const [mode,setMode]=useState(false);const [sel,setSel]=useState('i1');const [hover,setHover]=useState(null);
+ const [log,setLog]=useState([{t:now(),m:'8 invoices waiting: 4 from the accounts mailbox, 3 scanned from post, 1 from a supplier portal.'}]);
+ const [n,setN]=useState(1);const [drag,setDrag]=useState(false);const [copied,setCopied]=useState(false);
+ const L=m=>setLog(l=>[{t:now(),m},...l].slice(0,60));
+ const R=useMemo(()=>evaluateAll(invs,stage,edits,dec,s),[invs,stage,edits,dec,s]);
+
+ useEffect(()=>{
+  if(!mode)return;
+  const act=invs.find(i=>stage[i.id]==='reading'||stage[i.id]==='matching');
+  if(act){const nx=stage[act.id]==='reading'?'matching':'done';
+   const t=setTimeout(()=>{const ns={...stage,[act.id]:nx};setStage(ns);
+    if(nx==='done'){const r=evaluateAll(invs,ns,edits,dec,s)[act.id];
+     L(r.auto==='approved'?`${act.invNo} (${act.supplier}) matched PO and delivery. Posted to accounts, no retyping.`:`${act.invNo} (${act.supplier}) sent to review: ${r.checks.filter(c=>!c.ok).map(c=>c.no).join(', ')}.`);
+     if(mode==='one')setMode(false)}},nx==='matching'?1100:800);
+   return()=>clearTimeout(t)}
+  const nxt=invs.find(i=>stage[i.id]==='inbox');
+  if(nxt){const t=setTimeout(()=>{setStage(x=>({...x,[nxt.id]:'reading'}));setSel(nxt.id)},250);return()=>clearTimeout(t)}
+  setMode(false);
+ },[mode,stage,invs]);
+
+ const arrive=(file)=>{const tpl=POOL[(n-1)%POOL.length]();const id='n'+n;const invNo=tpl.pre+(5000+Math.floor(Math.random()*4000));
+  const inv=mk({id,file:file||invNo+'.pdf',invNo,date:'3 Dec 2026',received:now(),lines:PO_LINES(tpl.po),...tpl});
+  setInvs(v=>[...v,inv]);setStage(x=>({...x,[id]:'inbox'}));setN(n+1);setSel(id);L(`New invoice arrived: ${inv.file} (${SRC[inv.source]}).`)};
+ const onFiles=fs=>{[...fs].forEach((f,i)=>setTimeout(()=>arrive(f.name),i*30))};
+ const reset=()=>{const sd=SEED();setInvs(sd);setStage(Object.fromEntries(sd.map(i=>[i.id,'inbox'])));setEdits({});setDec({});setMode(false);setSel('i1');setN(1);setLog([{t:now(),m:'Simulator reset.'}])};
+ const decide=(id,a,msg)=>{setDec(d=>({...d,[id]:{a}}));L(msg)};
+ const undo=id=>{setDec(d=>{const c={...d};delete c[id];return c});L(`Decision on ${invs.find(i=>i.id===id).invNo} undone.`)};
+
+ const done=invs.filter(i=>stage[i.id]==='done');const straight=done.filter(i=>R[i.id].final==='approved');
+ const waiting=done.filter(i=>R[i.id].final==='review');const posted=done.filter(i=>['approved','manual','fixed'].includes(R[i.id].final));
+ const cols=[
+  {k:'in',h:'Inbox',hint:'Mailbox PDFs, scanned post and portal downloads. Drop files here.',f:i=>stage[i.id]==='inbox'},
+  {k:'run',h:'Reading and matching',hint:'Fields read from the page, then checked against PO and delivery.',f:i=>['reading','matching'].includes(stage[i.id])},
+  {k:'ok',h:'Straight through',hint:'Clean invoices, posted with no one typing them.',f:i=>stage[i.id]==='done'&&R[i.id].final==='approved'},
+  {k:'rev',h:'Needs a person',hint:'Only the exceptions, each with its reason.',f:i=>stage[i.id]==='done'&&R[i.id].final!=='approved'},
+ ];
+ const inv=invs.find(i=>i.id===sel);const r=inv&&R[inv.id];const st=inv&&stage[inv.id];
+ const csv=['supplier,invoice_no,date,po,site,cost_centre,net,vat,total,route',...posted.map(i=>{const x=R[i.id];return [x.e.supplier,x.e.invNo,x.e.date,x.e.po,x.po?.site,x.po?.cc,x.e.net.toFixed(2),x.e.vat.toFixed(2),x.e.total.toFixed(2),x.final==='approved'?'auto':'reviewed'].join(',')})].join('\n');
+
+ return html`
+ <header className="band"><div className="wrap">
+  <h1>Fernhallow invoice desk</h1>
+  <p>A simulator of the automated flow. Invoices are read, checked against the purchase order and what was delivered, and posted if clean. Only exceptions reach the finance team.</p>
+  <div className="bar">
+   <button className="pri" disabled=${!!mode||!invs.some(i=>stage[i.id]==='inbox')} onClick=${()=>setMode('all')}>Process inbox</button>
+   <button className="sec" disabled=${!!mode||!invs.some(i=>stage[i.id]==='inbox')} onClick=${()=>setMode('one')}>Process next one</button>
+   <button className="sec" onClick=${()=>arrive()}>New invoice arrives</button>
+   <label className="btn sec">Upload a file<input type="file" multiple accept=".pdf,image/*" style=${{position:'absolute',opacity:0,width:1,height:1}} onChange=${e=>{onFiles(e.target.files);e.target.value=''}}/></label>
+   <button className="sec" onClick=${reset}>Reset</button>
+  </div>
+  <div className="kpis">
+   <div className="kpi"><b>${done.length}/${invs.length}</b><span>Invoices processed</span></div>
+   <div className="kpi"><b>${done.length?Math.round(straight.length/done.length*100):0}%</b><span>Straight through, untouched</span></div>
+   <div className="kpi"><b>${waiting.length}</b><span>Waiting for a person</span></div>
+   <div className="kpi"><b>${straight.length*6} min</b><span>Typing saved (est. 6 min each)</span></div>
+  </div></div></header>
+
+ <section className="band"><div className="wrap">
+  <div className="board">${cols.map(c=>html`<div key=${c.k} className=${'col'+(c.k==='in'&&drag?' drop':'')}
+    onDragOver=${c.k==='in'?(e=>{e.preventDefault();setDrag(true)}):null} onDragLeave=${()=>setDrag(false)}
+    onDrop=${c.k==='in'?(e=>{e.preventDefault();setDrag(false);onFiles(e.dataTransfer.files)}):null}>
+   <h3>${c.h} · ${invs.filter(c.f).length}</h3><div className="hint">${c.hint}</div>
+   ${invs.filter(c.f).map(i=>html`<${Card} key=${i.id} inv=${i} r=${R[i.id]} st=${stage[i.id]} sel=${sel===i.id} onClick=${()=>setSel(i.id)}/>`)}
+  </div>`)}</div>
+  <p className="note">Sample data for a fictional client. In this simulator the "reading" step uses pre-filled values; in the real build an AI model extracts them from the PDF or scan. Uploaded files are not opened, they are given sample contents.</p>
+ </div></section>
+
+ ${inv&&html`<section className="band" style=${{background:'var(--soft)'}}><div className="wrap detail">
+  <div><h2>${inv.file}</h2><p className="muted">${SRC[inv.source]} · received ${inv.received}</p><${Paper} inv=${inv} stage=${st} hover=${hover}/></div>
+  <div>
+   ${st==='inbox'&&html`<div className="verdict" style=${{background:'var(--card)',border:'1px solid var(--line)'}}>Waiting in the inbox. Press "Process inbox" to watch it go through.</div>`}
+   ${st==='reading'&&html`<div className="verdict c-warn pulse">Reading the document into fields…</div>`}
+   ${(st==='matching'||st==='done')&&html`<div>
+    <h4>What was read</h4>
+    <table className="t"><thead><tr><th>Field</th><th>Value</th><th>Confidence</th></tr></thead><tbody>
+     ${Object.keys(FIELD).map(k=>{const v=r.conf[k];const val=['net','vat','total'].includes(k)?gbp(r.e[k]):(r.e[k]||'Not found');
+      return html`<tr key=${k} onMouseEnter=${()=>setHover(k)} onMouseLeave=${()=>setHover(null)}><td>${FIELD[k]}${edits[inv.id]?.[k]!=null?' (corrected)':''}</td><td>${val}</td>
+       <td><span className="conf"><i className=${v*100<s.conf?'lo':''} style=${{width:v*100+'%'}}></i></span>${Math.round(v*100)}%</td></tr>`})}
+    </tbody></table>
+    <p className="note">Hover a field to see where it sits on the page.</p></div>`}
+   ${st==='matching'&&html`<div className="verdict c-warn pulse">Checking against the purchase order and delivery note…</div>`}
+   ${st==='done'&&html`<div>
+    <h4>Three-way match: invoice, order, delivery</h4>
+    <table className="t stack"><thead><tr><th>Item</th><th className="n">Invoiced</th><th className="n">Ordered</th><th className="n">Delivered</th><th>Result</th></tr></thead><tbody>
+     ${r.lines.map(l=>html`<tr key=${l.sku}><td data-l="Item">${l.desc}</td><td className="n" data-l="Invoiced">${l.qty} × ${gbp(l.price)}</td>
+      <td className="n" data-l="Ordered">${l.pl?`${l.pl.qty} × ${gbp(l.pl.price)}`:'—'}</td><td className="n" data-l="Delivered">${l.pl?l.delivered:'—'}</td>
+      <td data-l="Result">${!l.pl?html`<span className="chip c-warn">No PO</span>`:html`<span>${!l.priceOk&&html`<span className="chip c-bad">Price</span>`}${!l.qtyOk&&html`<span className="chip c-bad">Qty</span>`}${l.priceOk&&l.qtyOk&&html`<span className="chip c-ok">Match</span>`}</span>`}</td></tr>`)}
+    </tbody></table>
+    <h4>Checks</h4>
+    <ul className="checks">${r.checks.map((c,i)=>html`<li key=${i}><span className=${'ic '+(c.ok?'y':'n')}>${c.ok?'✓':'✗'}</span><div>${c.label}<small>${c.d}</small></div></li>`)}</ul>
+    ${r.final==='approved'&&html`<div className="verdict c-ok">Clean. Posted to the accounts system automatically. Nobody typed this invoice.</div>`}
+    ${r.final==='manual'&&html`<div className="verdict c-ok">Approved by a reviewer and posted. <button className="ghost" onClick=${()=>undo(inv.id)}>Undo</button></div>`}
+    ${r.final==='fixed'&&html`<div className="verdict c-ok">Corrected by a reviewer, re-checked and now clean. Posted to accounts.</div>`}
+    ${r.final==='rejected'&&html`<div className="verdict c-bad">Rejected. Not posted. <button className="ghost" onClick=${()=>undo(inv.id)}>Undo</button></div>`}
+    ${r.final==='review'&&html`<div className="verdict c-warn">Needs a person: ${r.checks.filter(c=>!c.ok).map(c=>c.no).join('; ')}.${r.dec?.a==='query'?' A query has been sent to the supplier.':''}
+     <div className="actions">
+      ${r.cand&&html`<button className="okb" onClick=${()=>{setEdits(x=>({...x,[inv.id]:{...x[inv.id],po:r.cand}}));L(`${inv.invNo}: linked to ${r.cand} (same supplier and amount). Re-checked.`)}}>Link to ${r.cand}</button>`}
+      ${Math.abs(r.e.net+r.e.vat-r.e.total)>=.02&&html`<button className="okb" onClick=${()=>{setEdits(x=>({...x,[inv.id]:{...x[inv.id],total:r2(r.e.net+r.e.vat)}}));L(`${inv.invNo}: total corrected to ${gbp(r2(r.e.net+r.e.vat))} by reviewer. Re-checked.`)}}>Correct total to ${gbp(r2(r.e.net+r.e.vat))}</button>`}
+      <button className="okb" onClick=${()=>decide(inv.id,'approve',`${inv.invNo} approved by reviewer despite: ${r.checks.filter(c=>!c.ok).map(c=>c.no).join(', ')}.`)}>Approve anyway</button>
+      <button className="badb" onClick=${()=>decide(inv.id,'reject',`${inv.invNo} rejected by reviewer.`)}>Reject</button>
+      <button className="ghost" disabled=${r.dec?.a==='query'} onClick=${()=>decide(inv.id,'query',`Query emailed to ${inv.supplier} about ${inv.invNo}.`)}>Ask the supplier</button>
+     </div></div>`}
+   </div>`}
+  </div></div></section>`}
+
+ <section className="band"><div className="wrap">
+  <h2>Rules the client can tune</h2><p className="muted">Changing these re-checks every processed invoice instantly.</p>
+  <div className="settings">
+   <label>Price tolerance against the PO: <b>${s.tol}%</b><input type="range" min="0" max="10" step="0.5" value=${s.tol} onChange=${e=>setS({...s,tol:+e.target.value})}/></label>
+   <label>Minimum reading confidence: <b>${s.conf}%</b><input type="range" min="50" max="99" step="1" value=${s.conf} onChange=${e=>setS({...s,conf:+e.target.value})}/></label>
+  </div>
+  <div className="settings" style=${{marginTop:24}}>
+   <div><h4>Export for the accounts system · ${posted.length} posted</h4>
+    <pre>${csv}</pre>
+    <button className="ghost" onClick=${()=>{navigator.clipboard.writeText(csv).then(()=>{setCopied(true);setTimeout(()=>setCopied(false),1500)}).catch(()=>{})}}>${copied?'Copied':'Copy CSV'}</button></div>
+   <div><h4>Audit trail</h4><div className="log">${log.map((x,i)=>html`<div key=${i}><time>${x.t}</time>${x.m}</div>`)}</div></div>
+  </div>
+ </div></section>`;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
+}
+</script></body></html>
