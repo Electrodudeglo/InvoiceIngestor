@@ -61,7 +61,7 @@ server/index.js        Express API: /api/health, /api/extract (OpenAI)
 src/data.js            Purchase orders, deliveries and sample invoices
 src/rules.js           Matching rules
 src/useDesk.js         App state and processing loop (layout-independent)
-src/components/        Header, Board, Detail, Paper, Controls
+src/components/        Header, Pipeline, Ledger, Detail, Paper, Controls
 samples/               Invoices to upload
 scripts/make_samples.py
 ```
