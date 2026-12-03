@@ -6,31 +6,32 @@
 /* VOICE: calm, practical finance tool for a family garden-centre group
    IDEA: the accounts clerk's in-tray turned into a sorting bench
    PICTURE: the live board, invoices moving lane to lane, then the paper invoice beside its checks
-   COLOUR and TYPE: white ground, forest green band, marigold for exceptions; Manrope throughout
+   COLOUR and TYPE: white ground, pale sage band, marigold for exceptions; Manrope throughout
    LAYOUT: green header with controls and figures, board, document + checks, then settings and log */
 :root{color-scheme:light dark;
 --bg:light-dark(#ffffff,#0e1511);--ink:light-dark(#13201a,#e6efe9);--mute:light-dark(#5b6b62,#9db0a5);
 --line:light-dark(#dfe6e1,#26342c);--card:light-dark(#ffffff,#152019);--soft:light-dark(#f3f6f2,#111a15);
---green:light-dark(#1f5c3a,#163a26);--ok:light-dark(#1d7a45,#5cc489);--okbg:light-dark(#e3f3e9,#15301f);
+--green:light-dark(#2f7d50,#4fb07a);--head:light-dark(#eaf5ed,#15231a);--headline:light-dark(#c9e2d1,#2b4434);--ok:light-dark(#1d7a45,#5cc489);--okbg:light-dark(#e3f3e9,#15301f);
 --warn:light-dark(#9a6600,#f2c14b);--warnbg:light-dark(#fff2cc,#3a2f0f);--bad:light-dark(#b8382a,#ff8a7a);--badbg:light-dark(#fde7e3,#3a1813)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
 .band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
-header{background:var(--green);color:#f1f7f2}
+header{background:var(--head);color:var(--ink);border-bottom:1px solid var(--headline)}
+header h1{color:light-dark(#1f5c3a,#bfe8cf)}
 h1{font-size:clamp(28px,4vw,42px);line-height:1.05;margin:0 0 6px;text-wrap:balance}
-header p{margin:0;opacity:.85;max-width:62ch}
+header p{margin:0;color:var(--mute);max-width:62ch}
 .bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
 button,.btn{font:600 15px Manrope,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid transparent;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
-button:focus-visible,.btn:focus-within{outline:3px solid #f2c14b;outline-offset:2px}
-.pri{background:#f2c14b;color:#1b1600}.sec{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.3)}
+button:focus-visible,.btn:focus-within{outline:3px solid var(--green);outline-offset:2px}
+.pri{background:var(--green);color:light-dark(#fff,#0b1a11)}.sec{background:var(--card);color:var(--ink);border-color:var(--headline)}
 .ghost{background:var(--soft);color:var(--ink);border-color:var(--line)}
 .okb{background:var(--ok);color:#fff}.badb{background:var(--badbg);color:var(--bad);border-color:var(--bad)}
 button:disabled{opacity:.45;cursor:default}
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
-.kpi{border-top:1px solid rgba(255,255,255,.3);padding-top:8px}
-.kpi b{display:block;font-size:clamp(24px,3vw,34px);line-height:1.1}.kpi span{font-size:13px;opacity:.85}
+.kpi{border-top:1px solid var(--headline);padding-top:8px}
+.kpi b{display:block;font-size:clamp(24px,3vw,34px);line-height:1.1;color:light-dark(#1f5c3a,#bfe8cf)}.kpi span{font-size:13px;color:var(--mute)}
 .board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .col{background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:12px;min-height:220px}
 .col h3{margin:0;font-size:16px}.col .hint{font-size:13px;color:var(--mute);margin:2px 0 10px}
@@ -68,7 +69,7 @@ table.t .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums
 .verdict{border-radius:12px;padding:14px 16px;margin:14px 0;font-weight:600}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
-input[type=range]{width:100%;accent-color:var(--ok);height:44px}
+input[type=range]{width:100%;accent-color:var(--green);height:44px}
 .log{max-height:240px;overflow:auto;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
 .log div{padding:3px 0;border-bottom:1px solid var(--line)}.log time{color:var(--mute);margin-right:8px;font-variant-numeric:tabular-nums}
 pre{overflow-x:auto;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px}
