@@ -42,16 +42,6 @@ Or build it: `npm run build`, then `npm run preview`.
 
 Posted invoices export as CSV for the accounts system, and an audit trail records every step.
 
-## Taking it live (not included)
-
-The live design, kept out of this demo on purpose so nothing external is connected:
-
-- **AI reading:** a small server sends each PDF or image to a vision model (e.g. the OpenAI Responses API) with a strict JSON schema, and gets back the fields and confidence scores used here. The API key stays on the server, and responses aren't stored by the provider.
-- **Storage:** original files in private object storage; extracted JSON, purchase orders, deliveries, decisions and audit log in Postgres (e.g. Supabase), with server-only access.
-- **Intake:** connect the shared accounts mailbox (Microsoft Graph or Gmail API) and a scan folder.
-- **Accounts system:** sync POs and goods received in; post approved invoices out through its API, with cost centres per site and cafe.
-- **Security:** sign-in for reviewers, spend limits and rate limits on the AI, and no real supplier data in test environments.
-- **Accuracy:** measure extraction on a sample of real invoices before trusting the confidence scores, which are the model's own estimate.
 
 ## Project layout
 
