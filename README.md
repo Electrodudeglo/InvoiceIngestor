@@ -1,65 +1,35 @@
-# InvoiceIngestor
+# InvoiceIngestor (demo)
 
-Automated supplier-invoice intake for **Fernhallow Garden Centres** (a fictional client): nine garden centres, each with a cafe, receiving invoices as emailed PDFs, scanned post and supplier-portal downloads.
+A working demo of automated supplier-invoice intake for **Fernhallow Garden Centres**, a fictional group of nine garden centres, each with a cafe. Invoices arrive as emailed PDFs, scanned post and supplier-portal downloads.
 
 **Goal from the brief:** clean invoices should go through without a person retyping them.
 
-React (Vite) front end plus a small Node/Express server that sends uploaded invoices to OpenAI for reading, and stores the files, the extracted JSON, purchase orders and decisions in Supabase. All keys stay on the server.
+This is a **self-contained demo**: a React app that runs entirely in your browser. No AI service, database or server is connected, no keys are needed, and nothing you do leaves your machine.
 
 ## Run it
 
-Needs Node 18 or newer.
+Needs Node 20 or newer.
 
 ```bash
 npm install
-cp .env.example .env      # then put your OpenAI key in .env
-npm run dev               # web on http://localhost:5173, API on :3001
+npm run dev        # opens on http://localhost:5173
 ```
 
-On Windows, use `copy .env.example .env` instead of `cp`.
+Or build it: `npm run build`, then `npm run preview`.
 
-To run a production build:
+## What to try
 
-```bash
-npm run build
-npm start                 # serves the app and API on http://localhost:3001
-```
-
-Without keys the app still runs: the 8 built-in sample invoices work, uploads show "could not be read" and nothing is saved.
-
-## Storage (Supabase)
-
-| What | Where |
-|---|---|
-| Original PDFs and images | Storage bucket `invoices` (private), at `YYYY/MM/<uuid>-<file name>` |
-| What the AI read (full JSON), status, problems, decision, corrections, hand-typed entry | table `inv_invoices` |
-| Purchase orders and their lines | tables `inv_purchase_orders`, `inv_po_lines` |
-| Goods received (deliveries) | table `inv_goods_received` |
-| Audit trail per invoice | table `inv_audit_log` |
-
-Set up a new Supabase project by running `supabase/schema.sql`, then `supabase/seed.sql`, in the SQL editor. Put the project URL and the **service role** key in `.env`. Row Level Security is on with no public policies, so only the server can read or write; the browser never talks to Supabase directly. Original files are shown through signed links that expire after an hour. OpenAI is called with `store: false`, so the only copy of each result is in your database.
-
-The 8 built-in demo invoices are not saved; uploads are, and they come back after a refresh.
-
-## Try the upload
-
-Upload a file from `samples/` with **Upload invoice**, or drag it onto the Inbox:
-
-| File | Expected outcome |
-|---|---|
-| `greenleaf-GL-4502.pdf` | Straight through |
-| `severn-dairy-SVD-21007.pdf` | Straight through (zero-rated VAT) |
-| `ashby-scan-AB-11990.jpg` | Scanned image, straight through |
-| `hollins-scan-HCR-602.jpg` / `.pdf` | Office-scanner look with a "received" stamp; the PDF is image-only (no text layer). Straight through |
-| `marlow-MGT-1017.pdf` | Needs a person: trowel 10.5% above the PO price |
-
-Regenerate them with `python scripts/make_samples.py`.
+1. **Process inbox:** watch 8 invoices move through *read → matched → posted or needs a person*. The pipeline strip at the top counts each stage.
+2. **Click an exception** in the table to see why it stopped, then approve, reject or open it.
+3. **Open invoice** shows the document, what was read, the line-by-line match of invoice, order and delivery, and every check.
+4. **Upload invoice:** explains how AI reading would work, then lets you "upload" a sample from `public/samples/`. The reading is simulated with the result a model would return. `hollins-scan-HCR-602.jpg` fails on the first read to show the fallback: **Try reading again**, or **Enter by hand**.
+5. **Rules the client can tune:** change the price tolerance or confidence threshold and every invoice is re-checked at once. Try 5%, and the Marlow invoice passes.
 
 ## How it works
 
-1. **Inbox:** invoices arrive from the mailbox, scanned post, portals or upload.
-2. **Reading:** `server/index.js` sends the PDF (`input_file`) or image (`input_image`) to the OpenAI Responses API with a strict JSON schema. It returns the supplier, invoice number, date, PO number, line items, net, VAT, total and a confidence score per field. The model is set by `OPENAI_MODEL` (default `gpt-5.4-mini`). The 8 built-in samples are pre-read.
-3. **Matching:** `src/rules.js` does a three-way match of invoice, purchase order and goods received. The AI only reads the invoice; these deterministic rules decide.
+1. **Inbox:** invoices from the mailbox, scanned post, portals or upload.
+2. **Reading:** each document becomes structured fields (supplier, invoice number, date, PO number, line items, net, VAT, total) with a confidence score per field.
+3. **Matching:** `src/rules.js` does a **three-way match** of invoice, purchase order and goods received. The AI only reads; these deterministic rules decide, so every decision can be explained and audited.
    - PO exists and belongs to the supplier (supplier names are normalised, e.g. "Ltd" ignored)
    - Not a duplicate
    - Every line is on the PO (by product code, else by description)
@@ -67,27 +37,29 @@ Regenerate them with `python scripts/make_samples.py`.
    - Quantity billed is no more than delivered and not already billed
    - Net + VAT = total, and VAT is 0, 5 or 20%
    - Every field read above the confidence threshold (default 85%)
-4. **If the AI can't read it:** the invoice is flagged "AI could not read it" and the reviewer can **try reading again** (the stored original is re-sent; this fixes timeouts and rate limits) or **enter it by hand** in a form next to the document. The form can copy lines from the PO to save typing, works out net, VAT and total, and the hand-typed invoice then goes through exactly the same checks. It is saved with `entered_by_hand = true` and the typed values in `manual_entry`. The same form lets a reviewer correct hard-to-read fields on any invoice. OpenAI calls time out after 90 seconds and are retried twice automatically first.
-5. **Routing:** clean invoices are posted straight through. Anything else goes to *Needs a person* with plain-English reasons. The reviewer can approve, reject, ask the supplier, link a suggested PO or correct a misread total.
+4. **Fallback:** if a document can't be read, a reviewer can retry or type it in next to the original. Hand-typed invoices go through the same checks.
+5. **Routing:** clean invoices post straight through. Everything else goes to *Needs a person* with plain-English reasons and actions (approve, reject, ask the supplier, link a suggested PO, correct a misread total).
+
+Posted invoices export as CSV for the accounts system, and an audit trail records every step.
+
+## Taking it live (not included)
+
+The live design, kept out of this demo on purpose so nothing external is connected:
+
+- **AI reading:** a small server sends each PDF or image to a vision model (e.g. the OpenAI Responses API) with a strict JSON schema, and gets back the fields and confidence scores used here. The API key stays on the server, and responses aren't stored by the provider.
+- **Storage:** original files in private object storage; extracted JSON, purchase orders, deliveries, decisions and audit log in Postgres (e.g. Supabase), with server-only access.
+- **Intake:** connect the shared accounts mailbox (Microsoft Graph or Gmail API) and a scan folder.
+- **Accounts system:** sync POs and goods received in; post approved invoices out through its API, with cost centres per site and cafe.
+- **Security:** sign-in for reviewers, spend limits and rate limits on the AI, and no real supplier data in test environments.
+- **Accuracy:** measure extraction on a sample of real invoices before trusting the confidence scores, which are the model's own estimate.
 
 ## Project layout
 
 ```
-server/index.js        Express API: health, extract (OpenAI), POs, saved invoices
-server/db.js           Supabase tables and Storage
-supabase/              schema.sql and seed.sql
-src/data.js            Purchase orders, deliveries and sample invoices
-src/rules.js           Matching rules
-src/useDesk.js         App state and processing loop (layout-independent)
-src/components/        Header, Pipeline, Ledger, Detail, Paper, ManualEntry, Controls
-samples/               Invoices to upload
-scripts/make_samples.py
+src/data.js              Purchase orders, deliveries, demo invoices and simulated AI readings
+src/rules.js             Matching rules
+src/useDesk.js           App state and processing loop (independent of the layout)
+src/components/          Header, Pipeline, Ledger, Detail, Paper, ManualEntry, UploadDialog, Controls
+public/samples/          Sample invoice documents
+scripts/make_samples.py  Regenerates the sample documents (Python, reportlab, pillow, poppler)
 ```
-
-## Next steps for a real build
-
-- Connect the shared mailbox (Microsoft Graph or Gmail API) and a scan folder
-- Sync POs and goods received from the accounts system into the database
-- Post approved invoices through the accounts system's API, with cost centres per site and cafe
-- Add user sign-in and an approval audit
-- Measure extraction accuracy on real invoices before trusting the confidence scores (they are the model's own estimate)
