@@ -4,7 +4,7 @@ A working demo of automated supplier-invoice intake for Invoices arrive as email
 
 **Goal from the brief:** clean invoices should go through without a person retyping them.
 
-This is a **self-contained demo**: a React app that runs entirely in your browser. No AI service, database or server is connected, no keys are needed, and nothing you do leaves your machine.
+This is a **self-contained demo**: a React app that runs entirely in your browser.
 
 ## Run it
 
