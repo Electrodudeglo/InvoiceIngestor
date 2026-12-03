@@ -39,7 +39,7 @@ export async function saveUpload(file) {
 
 export async function saveExtraction(id, inv, model) {
   must(await db.from('inv_invoices').update({
-    status: 'extracted', extraction: inv, model,
+    status: 'extracted', extraction: inv, model, read_error: null,
     supplier: inv.supplier_name, invoice_number: inv.invoice_number, invoice_date: inv.invoice_date,
     po_number: inv.po_number, net: inv.net, vat_rate: inv.vat_rate, vat: inv.vat, total: inv.total,
     updated_at: new Date().toISOString(),
@@ -55,13 +55,37 @@ export async function saveReadError(id, message) {
 const STATUSES = ['posted', 'review', 'approved_manual', 'fixed', 'rejected'];
 const DECISIONS = ['approve', 'reject', 'query'];
 
+export async function getInvoice(id) {
+  return must(await db.from('inv_invoices').select('id,file_name,mime_type,storage_path').eq('id', id).maybeSingle());
+}
+
+export async function downloadFile(path) {
+  const blob = must(await db.storage.from(BUCKET).download(path));
+  return Buffer.from(await blob.arrayBuffer());
+}
+
+const num = v => (Number.isFinite(Number(v)) ? Number(v) : null);
+const str = (v, n = 120) => (v == null ? null : String(v).slice(0, n));
+
+// A hand-typed invoice: keep the whole entry, and copy the key fields into their columns.
+function manualColumns(m) {
+  const lines = Array.isArray(m.lines) ? m.lines.slice(0, 100).map(l => ({ sku: str(l.sku, 40), desc: str(l.desc, 200), qty: num(l.qty), price: num(l.price) })) : [];
+  const entry = { supplier: str(m.supplier), invNo: str(m.invNo, 60), date: str(m.date, 40), po: str(m.po, 40), vatRate: num(m.vatRate), net: num(m.net), vat: num(m.vat), total: num(m.total), lines };
+  return {
+    manual_entry: entry, entered_by_hand: true, read_error: null,
+    supplier: entry.supplier, invoice_number: entry.invNo, invoice_date: entry.date, po_number: entry.po,
+    net: entry.net, vat_rate: entry.vatRate, vat: entry.vat, total: entry.total,
+  };
+}
+
 // The outcome of the matching rules and any reviewer action.
-export async function saveOutcome(id, { status, problems, decision, corrections, message }) {
+export async function saveOutcome(id, { status, problems, decision, corrections, manual, message }) {
   const patch = { updated_at: new Date().toISOString() };
   if (STATUSES.includes(status)) patch.status = status;
   if (Array.isArray(problems)) patch.problems = problems.map(String).slice(0, 20);
   if (decision === null || DECISIONS.includes(decision)) { patch.decision = decision; patch.decided_at = decision ? patch.updated_at : null; }
   if (corrections && typeof corrections === 'object') patch.corrections = corrections;
+  if (manual && typeof manual === 'object') Object.assign(patch, manualColumns(manual));
   must(await db.from('inv_invoices').update(patch).eq('id', id));
   if (message) await log(id, String(message).slice(0, 500));
 }

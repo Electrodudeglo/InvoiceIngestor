@@ -8,7 +8,8 @@ const TABS = [
   { k: 'cafe', h: 'Cafes only' },
 ];
 
-function status(st, r) {
+function status(st, r, inv) {
+  if (st === 'done' && inv?.manual && r.final === 'fixed') return ['Typed in, posted', 'c-ok'];
   if (st === 'inbox') return ['Waiting', ''];
   if (st === 'reading') return ['Reading…', 'pulse'];
   if (st === 'matching') return ['Matching…', 'pulse'];
@@ -52,9 +53,9 @@ export default function Ledger({ desk }) {
           <thead><tr><th>Received</th><th>Supplier</th><th>Invoice</th><th>PO</th><th>Site</th><th className="n">Total</th><th>Source</th><th>Status</th><th>Why</th></tr></thead>
           <tbody>
             {rows.map(i => {
-              const r = R[i.id], st = stage[i.id], [lbl, cls] = status(st, r);
+              const r = R[i.id], st = stage[i.id], [lbl, cls] = status(st, r, i);
               const site = r.po ? `${r.po.site}${r.po.cc === 'Cafe' ? ' cafe' : ''}` : '—';
-              const why = st !== 'done' ? '' : r.final === 'review' || r.final === 'rejected' ? r.problems.join(', ') : r.final === 'approved' ? 'Clean' : 'Resolved by reviewer';
+              const why = st !== 'done' ? '' : i.error ? 'AI could not read it' : r.final === 'review' || r.final === 'rejected' ? r.problems.join(', ') : r.final === 'approved' ? 'Clean' : i.manual && r.final === 'fixed' ? 'AI could not read it; typed in by hand and checked' : 'Resolved by reviewer';
               const openRow = sel === i.id && st === 'done' && r.final === 'review';
               return (
                 <Fragment key={i.id}>
@@ -77,7 +78,9 @@ export default function Ledger({ desk }) {
                         </div>
                         <div className="actions">
                           {r.cand && <button className="okb" onClick={() => desk.edit(i.id, { po: r.cand }, `${i.invNo}: linked to ${r.cand}. Re-checked.`)}>Link {r.cand}</button>}
-                          <button className="okb" onClick={() => decide(i.id, 'approve', `${i.invNo} approved by reviewer despite: ${r.problems.join(', ')}.`)}>Approve</button>
+                          {i.error && (i.blob || i.dbId) && <button className="okb" onClick={() => desk.retry(i.id)}>Read again</button>}
+                          {i.error && <button className="okb" onClick={() => { desk.setManualOpen(i.id); open(i.id); }}>Enter by hand</button>}
+                          {!i.error && <button className="okb" onClick={() => decide(i.id, 'approve', `${i.invNo} approved by reviewer despite: ${r.problems.join(', ')}.`)}>Approve</button>}
                           <button className="badb" onClick={() => decide(i.id, 'reject', `${i.invNo} rejected by reviewer.`)}>Reject</button>
                           <button className="ghost" onClick={() => open(i.id)}>Open invoice</button>
                         </div>

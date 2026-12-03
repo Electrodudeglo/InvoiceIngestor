@@ -25,6 +25,12 @@ function fromExtraction(inv, d) {
   };
 }
 
+const FULL = { supplier: 1, invNo: 1, date: 1, po: 1, net: 1, vat: 1, total: 1 };
+// An invoice typed in by a person: every field is as certain as the typist.
+function manualInvoice(inv, m) {
+  return { ...inv, ...m, pending: false, error: undefined, manual: true, conf: { ...FULL } };
+}
+
 const STATUS = { approved: 'posted', review: 'review', manual: 'approved_manual', fixed: 'fixed', rejected: 'rejected' };
 
 function whenLabel(iso) {
@@ -39,6 +45,7 @@ function fromRow(row) {
     id: 'db-' + row.id, dbId: row.id, storagePath: row.storage_path, source: 'upload', file: row.file_name,
     fileUrl: row.file_url, mime: row.mime_type, received: whenLabel(row.created_at), restored: true,
   };
+  if (row.manual_entry) return manualInvoice(base, row.manual_entry);
   if (row.extraction) return fromExtraction(base, row.extraction);
   return { ...base, pending: false, supplier: 'Unread document', invNo: '—', date: '—', po: null, lines: [], net: 0, vat: 0, vatRate: 0, total: 0, conf: {}, error: row.read_error || 'Not read' };
 }
@@ -55,6 +62,7 @@ export function useDesk() {
   const [n, setN] = useState(1);
   const [ai, setAi] = useState({ checked: false, openai: false, model: '', supabase: false });
   const [poVersion, setPoVersion] = useState(0);
+  const [manualOpen, setManualOpen] = useState(null); // id of the invoice whose hand-entry form is open
   const inflight = useRef({});
   const saved = useRef({}); // last outcome written to the database, per invoice
 
@@ -78,7 +86,7 @@ export function useDesk() {
           setStage(s => ({ ...s, ...Object.fromEntries(rows.map(x => [x.inv.id, 'done'])) }));
           setEdits(e => ({ ...e, ...Object.fromEntries(rows.filter(x => x.row.corrections && Object.keys(x.row.corrections).length).map(x => [x.inv.id, x.row.corrections])) }));
           setDec(d => ({ ...d, ...Object.fromEntries(rows.filter(x => x.row.decision).map(x => [x.inv.id, { a: x.row.decision }])) }));
-          rows.forEach(x => { saved.current[x.inv.id] = JSON.stringify([x.row.status, x.row.decision || null, x.row.corrections || {}]); });
+          rows.forEach(x => { saved.current[x.inv.id] = 'restored:' + x.row.status + ':' + (x.row.decision || ''); });
           L(`Restored ${invoices.length} uploaded invoice${invoices.length > 1 ? 's' : ''} from Supabase.`);
         }
       } catch (err) { L(`Could not load from Supabase: ${err.message}`); }
@@ -90,12 +98,15 @@ export function useDesk() {
     for (const inv of invs) {
       if (!inv.dbId || stage[inv.id] !== 'done') continue;
       const r = R[inv.id], status = STATUS[r.final], decision = dec[inv.id]?.a || null, corrections = edits[inv.id] || {};
-      const sig = JSON.stringify([status, decision, corrections]);
+      const manual = inv.manual ? { supplier: inv.supplier, invNo: inv.invNo, date: inv.date, po: inv.po, vatRate: inv.vatRate, net: inv.net, vat: inv.vat, total: inv.total, lines: inv.lines } : undefined;
+      const sig = JSON.stringify([status, decision, corrections, manual || null]);
+      // Just loaded from the database with the same outcome: nothing to write.
+      if (saved.current[inv.id] === `restored:${status}:${decision || ''}`) { saved.current[inv.id] = sig; continue; }
       if (saved.current[inv.id] === sig) continue;
       saved.current[inv.id] = sig;
       fetch('/api/invoices/' + inv.dbId, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, problems: r.problems, decision, corrections, message: `Status ${status}${r.problems.length ? ': ' + r.problems.join(', ') : ''}${decision ? ` (reviewer: ${decision})` : ''}` }),
+        body: JSON.stringify({ status, problems: r.problems, decision, corrections, manual, message: `Status ${status}${r.problems.length ? ': ' + r.problems.join(', ') : ''}${decision ? ` (reviewer: ${decision})` : ''}` }),
       }).catch(() => {});
     }
   }, [invs, stage, R, dec, edits]);
@@ -103,9 +114,14 @@ export function useDesk() {
   async function extract(inv) {
     L(`${inv.file}: sending to ${ai.model || 'OpenAI'} to read…`);
     try {
-      const fd = new FormData();
-      fd.append('file', inv.blob, inv.file);
-      const res = await fetch('/api/extract', { method: 'POST', body: fd });
+      let res;
+      if (inv.dbId) {
+        res = await fetch(`/api/invoices/${inv.dbId}/retry`, { method: 'POST' });
+      } else {
+        const fd = new FormData();
+        fd.append('file', inv.blob, inv.file);
+        res = await fetch('/api/extract', { method: 'POST', body: fd });
+      }
       const j = await res.json().catch(() => ({}));
       if (j.record) {
         inv = { ...inv, dbId: j.record.id, storagePath: j.record.storage_path };
@@ -113,7 +129,7 @@ export function useDesk() {
         L(`${inv.file}: saved to Supabase Storage.`);
       }
       if (!res.ok) throw new Error(j.error || `Server returned ${res.status}`);
-      const next = fromExtraction(inv, j.invoice);
+      const next = { ...fromExtraction(inv, j.invoice), error: undefined };
       setInvs(v => v.map(x => (x.id === inv.id ? next : x)));
       L(`${inv.file}: read as ${next.supplier} ${next.invNo}, ${next.lines.length} lines, total £${next.total.toFixed(2)}.`);
     } catch (err) {
@@ -141,13 +157,14 @@ export function useDesk() {
           L(r.auto === 'approved'
             ? `${act.invNo} (${act.supplier}) matched PO and delivery. Posted to accounts, no retyping.`
             : `${act.invNo} (${act.supplier}) sent to review: ${r.problems.join(', ')}.`);
-          if (mode === 'one') setMode(false);
+          if (mode === 'one' || (mode === 'uploads' && !invs.some(i => i.id !== act.id && i.source === 'upload' && stage[i.id] === 'inbox'))) setMode(false);
         }
       }, nx === 'matching' ? 1100 : 800);
       return () => clearTimeout(t);
     }
     // Uploaded files jump the queue so you see them read straight away.
-    const nxt = invs.find(i => stage[i.id] === 'inbox' && i.source === 'upload') || invs.find(i => stage[i.id] === 'inbox');
+    // After an upload ('uploads' mode) only the uploaded files are processed.
+    const nxt = invs.find(i => stage[i.id] === 'inbox' && i.source === 'upload') || (mode === 'uploads' ? null : invs.find(i => stage[i.id] === 'inbox'));
     if (nxt) {
       const t = setTimeout(() => { setStage(x => ({ ...x, [nxt.id]: 'reading' })); setSel(nxt.id); }, 250);
       return () => clearTimeout(t);
@@ -174,7 +191,7 @@ export function useDesk() {
     setStage(x => ({ ...x, ...Object.fromEntries(made.map(m => [m.id, 'inbox'])) }));
     setSel(made[0].id);
     made.forEach(m => L(`Uploaded ${m.file}.`));
-    setMode(md => md || 'all');
+    setMode(md => md || 'uploads');
   };
 
   // Reset the demo invoices; uploads saved in the database stay.
@@ -194,6 +211,28 @@ export function useDesk() {
   };
   const edit = (id, patch, msg) => { setEdits(x => ({ ...x, [id]: { ...x[id], ...patch } })); L(msg); };
 
+  // Fallback 1: send the document to the AI again (e.g. after a timeout).
+  const retry = id => {
+    const inv = invs.find(i => i.id === id);
+    if (!inv || (!inv.blob && !inv.dbId)) { L('The original file is not available to read again.'); return; }
+    inflight.current[id] = false;
+    setInvs(v => v.map(x => (x.id === id ? { ...x, pending: true, error: undefined, supplier: 'Reading again', conf: {} } : x)));
+    setStage(s => ({ ...s, [id]: 'reading' }));
+    setSel(id);
+    setMode(m => m || 'uploads');
+    L(`${inv.file}: trying to read it again.`);
+  };
+
+  // Fallback 2: a person types the invoice in; it then goes through the same checks.
+  const enterManually = (id, data) => {
+    setInvs(v => v.map(x => (x.id === id ? manualInvoice(x, data) : x)));
+    setEdits(e => { const c = { ...e }; delete c[id]; return c; });
+    setDec(d => { const c = { ...d }; delete c[id]; return c; });
+    setStage(s => ({ ...s, [id]: 'done' }));
+    setManualOpen(null);
+    L(`${data.invNo} (${data.supplier}) typed in by hand, ${data.lines.length} lines, total £${data.total.toFixed(2)}. Re-checked.`);
+  };
+
   const done = invs.filter(i => stage[i.id] === 'done');
   const straight = done.filter(i => R[i.id].final === 'approved');
   const waiting = done.filter(i => R[i.id].final === 'review');
@@ -209,7 +248,7 @@ export function useDesk() {
 
   return {
     invs, stage, R, edits, settings, setSettings, mode, setMode, sel, setSel, log, ai,
-    arrive, upload, reset, decide, undo, edit,
+    arrive, upload, reset, decide, undo, edit, retry, enterManually, manualOpen, setManualOpen,
     stats: { done, straight, waiting, posted, hasInbox }, csv,
   };
 }

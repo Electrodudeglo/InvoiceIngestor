@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import Paper from './Paper.jsx';
+import ManualEntry from './ManualEntry.jsx';
 import { SRC, FIELD, gbp, r2 } from '../data.js';
 
 // One invoice: the document, what was read, the three-way match, checks and actions.
 export default function Detail({ desk }) {
-  const { invs, R, stage, sel, settings, edits, decide, undo, edit } = desk;
+  const { invs, R, stage, sel, settings, edits, decide, undo, edit, retry, enterManually, manualOpen, setManualOpen } = desk;
   const [hover, setHover] = useState(null);
   const inv = invs.find(i => i.id === sel);
   if (!inv) return <p className="muted">Pick an invoice to see how it was handled.</p>;
@@ -18,10 +19,24 @@ export default function Detail({ desk }) {
         <p className="muted">{SRC[inv.source]} · received {inv.received}{inv.storagePath ? <><br />Stored in Supabase: <code>invoices/{inv.storagePath}</code></> : null}</p>
         <Paper inv={inv} stage={st} hover={hover} />
       </div>
+      {manualOpen === inv.id ? (
+        <ManualEntry key={inv.id} inv={inv} r={r} onSave={data => enterManually(inv.id, data)} onCancel={() => setManualOpen(null)} />
+      ) : (
       <div>
+        {inv.manual && st === 'done' && <div className="verdict plain">Typed in by hand by a reviewer, then checked like any other invoice.</div>}
         {st === 'inbox' && <div className="verdict plain">Waiting in the inbox. Press "Process inbox" to watch it go through.</div>}
         {st === 'reading' && <div className="verdict c-warn pulse">{inv.source === 'upload' ? `Sending the document to ${desk.ai.model || 'OpenAI'} and reading it into fields…` : 'Reading the document into fields…'}</div>}
 
+        {st === 'done' && inv.error && (
+          <div className="verdict c-bad">
+            The AI could not read this document: {inv.error}
+            <div className="actions">
+              {(inv.blob || inv.dbId) && <button className="okb" onClick={() => retry(inv.id)}>Try reading again</button>}
+              <button className="okb" onClick={() => setManualOpen(inv.id)}>Enter by hand</button>
+              <button className="badb" onClick={() => decide(inv.id, 'reject', `${inv.file} rejected by reviewer (unreadable).`)}>Reject</button>
+            </div>
+          </div>
+        )}
         {(st === 'matching' || st === 'done') && !inv.error && (
           <div>
             <h4>What was read{inv.source === 'upload' ? ' by the AI' : ''}</h4>
@@ -74,13 +89,14 @@ export default function Detail({ desk }) {
             {r.final === 'fixed' && <div className="verdict c-ok">Corrected by a reviewer, re-checked and now clean. Posted to accounts.</div>}
             {r.final === 'manual' && <div className="verdict c-ok">Approved by a reviewer and posted. <button className="ghost" onClick={() => undo(inv.id)}>Undo</button></div>}
             {r.final === 'rejected' && <div className="verdict c-bad">Rejected. Not posted. <button className="ghost" onClick={() => undo(inv.id)}>Undo</button></div>}
-            {r.final === 'review' && (
+            {r.final === 'review' && !inv.error && (
               <div className="verdict c-warn">
                 Needs a person: {r.problems.join('; ')}.{r.dec?.a === 'query' ? ' A query has been sent to the supplier.' : ''}
                 <div className="actions">
                   {r.cand && <button className="okb" onClick={() => edit(inv.id, { po: r.cand }, `${inv.invNo}: linked to ${r.cand} (same supplier and amount). Re-checked.`)}>Link to {r.cand}</button>}
                   {!inv.error && Math.abs(r.e.net + r.e.vat - r.e.total) >= .02 && <button className="okb" onClick={() => edit(inv.id, { total: fixTotal }, `${inv.invNo}: total corrected to ${gbp(fixTotal)} by reviewer. Re-checked.`)}>Correct total to {gbp(fixTotal)}</button>}
-                  <button className="okb" onClick={() => decide(inv.id, 'approve', `${inv.invNo} approved by reviewer despite: ${r.problems.join(', ')}.`)}>Approve anyway</button>
+                  {!inv.error && <button className="ghost" onClick={() => setManualOpen(inv.id)}>Correct fields by hand</button>}
+                  {!inv.error && <button className="okb" onClick={() => decide(inv.id, 'approve', `${inv.invNo} approved by reviewer despite: ${r.problems.join(', ')}.`)}>Approve anyway</button>}
                   <button className="badb" onClick={() => decide(inv.id, 'reject', `${inv.invNo} rejected by reviewer.`)}>Reject</button>
                   <button className="ghost" disabled={r.dec?.a === 'query'} onClick={() => decide(inv.id, 'query', `Query emailed to ${inv.supplier} about ${inv.invNo}.`)}>Ask the supplier</button>
                 </div>
@@ -89,6 +105,7 @@ export default function Detail({ desk }) {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

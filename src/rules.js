@@ -78,7 +78,7 @@ export function evaluateAll(invs, stage, edits, decisions, s) {
 
     const auto = checks.every(c => c.ok) ? 'approved' : 'review';
     const dec = decisions[inv.id];
-    const final = dec?.a === 'approve' ? 'manual' : dec?.a === 'reject' ? 'rejected' : (auto === 'approved' && Object.keys(ed).length ? 'fixed' : auto);
+    const final = dec?.a === 'approve' ? 'manual' : dec?.a === 'reject' ? 'rejected' : (auto === 'approved' && (Object.keys(ed).length || inv.manual) ? 'fixed' : auto);
     const cand = !e.po ? (Object.entries(POS).find(([, p]) => p.supplier === e.supplier && Math.abs(p.lines.reduce((a, l) => a + l.qty * l.price, 0) - e.net) < 1) || [])[0] || null : null;
     out[inv.id] = { e, conf, checks, lines, auto, final, dec, cand, po, problems: checks.filter(c => !c.ok).map(c => c.no) };
 

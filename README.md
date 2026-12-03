@@ -32,7 +32,7 @@ Without keys the app still runs: the 8 built-in sample invoices work, uploads sh
 | What | Where |
 |---|---|
 | Original PDFs and images | Storage bucket `invoices` (private), at `YYYY/MM/<uuid>-<file name>` |
-| What the AI read (full JSON), status, problems, decision, corrections | table `inv_invoices` |
+| What the AI read (full JSON), status, problems, decision, corrections, hand-typed entry | table `inv_invoices` |
 | Purchase orders and their lines | tables `inv_purchase_orders`, `inv_po_lines` |
 | Goods received (deliveries) | table `inv_goods_received` |
 | Audit trail per invoice | table `inv_audit_log` |
@@ -67,7 +67,8 @@ Regenerate them with `python scripts/make_samples.py`.
    - Quantity billed is no more than delivered and not already billed
    - Net + VAT = total, and VAT is 0, 5 or 20%
    - Every field read above the confidence threshold (default 85%)
-4. **Routing:** clean invoices are posted straight through. Anything else goes to *Needs a person* with plain-English reasons. The reviewer can approve, reject, ask the supplier, link a suggested PO or correct a misread total.
+4. **If the AI can't read it:** the invoice is flagged "AI could not read it" and the reviewer can **try reading again** (the stored original is re-sent; this fixes timeouts and rate limits) or **enter it by hand** in a form next to the document. The form can copy lines from the PO to save typing, works out net, VAT and total, and the hand-typed invoice then goes through exactly the same checks. It is saved with `entered_by_hand = true` and the typed values in `manual_entry`. The same form lets a reviewer correct hard-to-read fields on any invoice. OpenAI calls time out after 90 seconds and are retried twice automatically first.
+5. **Routing:** clean invoices are posted straight through. Anything else goes to *Needs a person* with plain-English reasons. The reviewer can approve, reject, ask the supplier, link a suggested PO or correct a misread total.
 
 ## Project layout
 
@@ -78,7 +79,7 @@ supabase/              schema.sql and seed.sql
 src/data.js            Purchase orders, deliveries and sample invoices
 src/rules.js           Matching rules
 src/useDesk.js         App state and processing loop (layout-independent)
-src/components/        Header, Pipeline, Ledger, Detail, Paper, Controls
+src/components/        Header, Pipeline, Ledger, Detail, Paper, ManualEntry, Controls
 samples/               Invoices to upload
 scripts/make_samples.py
 ```

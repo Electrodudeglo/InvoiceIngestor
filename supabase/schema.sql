@@ -78,3 +78,7 @@ alter table public.inv_audit_log       enable row level security;
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('invoices', 'invoices', false, 15728640, array['application/pdf','image/png','image/jpeg','image/webp'])
 on conflict (id) do nothing;
+
+-- Hand-typed fallback when the AI can't read a document (or a reviewer retypes fields).
+alter table public.inv_invoices add column manual_entry jsonb;
+alter table public.inv_invoices add column entered_by_hand boolean not null default false;

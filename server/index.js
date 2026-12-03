@@ -7,12 +7,12 @@ import OpenAI from 'openai';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { db, loadPurchaseOrders, saveUpload, saveExtraction, saveReadError, saveOutcome, listInvoices } from './db.js';
+import { db, loadPurchaseOrders, saveUpload, saveExtraction, saveReadError, saveOutcome, listInvoices, getInvoice, downloadFile } from './db.js';
 
 const PORT = process.env.PORT || 3001;
 const MODEL = process.env.OPENAI_MODEL || 'gpt-5.4-mini';
 const hasKey = !!process.env.OPENAI_API_KEY;
-const client = hasKey ? new OpenAI() : null;
+const client = hasKey ? new OpenAI({ timeout: 90_000, maxRetries: 2 }) : null;
 
 const app = express();
 app.use(express.json({ limit: '100kb' }));
@@ -104,21 +104,8 @@ app.post('/api/extract', upload.single('file'), async (req, res) => {
     return res.status(503).json({ error: msg, record });
   }
 
-  const b64 = f.buffer.toString('base64');
-  const doc = isPdf
-    ? { type: 'input_file', filename: f.originalname, file_data: `data:application/pdf;base64,${b64}` }
-    : { type: 'input_image', image_url: `data:${f.mimetype};base64,${b64}`, detail: 'high' };
-
   try {
-    const started = Date.now();
-    const response = await client.responses.create({
-      model: MODEL,
-      input: [{ role: 'user', content: [{ type: 'input_text', text: PROMPT }, doc] }],
-      text: { format: { type: 'json_schema', name: 'invoice', strict: true, schema: SCHEMA } },
-      store: false, // don't keep the response on OpenAI's side; our copy is in Supabase
-    });
-    const invoice = JSON.parse(response.output_text);
-    console.log(`Read ${f.originalname} in ${Date.now() - started} ms`);
+    const invoice = await readDocument(f.buffer, f.mimetype, f.originalname);
     // 2. Store what was read next to the file.
     if (record) await saveExtraction(record.id, invoice, MODEL).catch(err => console.error('Saving extraction failed:', err.message));
     res.json({ invoice, model: MODEL, record });
@@ -128,6 +115,47 @@ app.post('/api/extract', upload.single('file'), async (req, res) => {
     res.status(502).json({ error: err.message || 'OpenAI request failed', record });
   }
 });
+
+// Try reading a stored invoice again (e.g. after a timeout), using the original file from Storage.
+app.post('/api/invoices/:id/retry', async (req, res) => {
+  if (!db) return res.status(503).json({ error: 'Supabase is not configured' });
+  if (!hasKey) return res.status(503).json({ error: 'OPENAI_API_KEY is not set on the server' });
+  if (!UUID.test(req.params.id)) return res.status(400).json({ error: 'Bad invoice id' });
+  try {
+    const row = await getInvoice(req.params.id);
+    if (!row?.storage_path) return res.status(404).json({ error: 'No stored file for this invoice' });
+    const buf = await downloadFile(row.storage_path);
+    const invoice = await readDocument(buf, row.mime_type, row.file_name);
+    await saveExtraction(row.id, invoice, MODEL);
+    res.json({ invoice, model: MODEL, record: { id: row.id, storage_path: row.storage_path } });
+  } catch (err) {
+    console.error('Retry failed:', err.message);
+    await saveReadError(req.params.id, err.message).catch(() => {});
+    res.status(502).json({ error: err.message || 'OpenAI request failed' });
+  }
+});
+
+// Send one document to OpenAI and get the invoice back as JSON matching SCHEMA.
+async function readDocument(buffer, mimetype, filename) {
+  const b64 = buffer.toString('base64');
+  const isPdf = mimetype === 'application/pdf';
+  const doc = isPdf
+    ? { type: 'input_file', filename, file_data: `data:application/pdf;base64,${b64}` }
+    : { type: 'input_image', image_url: `data:${mimetype};base64,${b64}`, detail: 'high' };
+  const started = Date.now();
+  const response = await client.responses.create({
+    model: MODEL,
+    input: [{ role: 'user', content: [{ type: 'input_text', text: PROMPT }, doc] }],
+    text: { format: { type: 'json_schema', name: 'invoice', strict: true, schema: SCHEMA } },
+    store: false, // don't keep the response on OpenAI's side; our copy is in Supabase
+  });
+  if (response.status && response.status !== 'completed') throw new Error(`OpenAI response ${response.status}`);
+  let invoice;
+  try { invoice = JSON.parse(response.output_text); } catch { throw new Error('OpenAI returned something that is not valid JSON'); }
+  if (!invoice.lines?.length && !invoice.total) throw new Error('Nothing that looks like an invoice was found in the document');
+  console.log(`Read ${filename} in ${Date.now() - started} ms`);
+  return invoice;
+}
 
 // In production, serve the built front end from the same server.
 const dist = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
