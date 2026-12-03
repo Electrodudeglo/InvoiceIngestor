@@ -1,6 +1,6 @@
 # InvoiceIngestor (demo)
 
-A working demo of automated supplier-invoice intake for **Fernhallow Garden Centres**, a fictional group of nine garden centres, each with a cafe. Invoices arrive as emailed PDFs, scanned post and supplier-portal downloads.
+A working demo of automated supplier-invoice intake for Invoices arrive as emailed PDFs, scanned post and supplier-portal downloads.
 
 **Goal from the brief:** clean invoices should go through without a person retyping them.
 
